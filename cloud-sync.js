@@ -17,6 +17,7 @@
   const STORAGE_KEY_RECORDS = 'dat1';
   const STORAGE_KEY_ACCOUNTS = 'dat_ac';
   const STORAGE_KEY_DOC = 'dat_dc';
+  const STORAGE_KEY_DEL = 'dat_del';
   
   const RENDER_SYNC_ENDPOINT = '/api/sync';
   const SUPABASE_URL = 'https://svquyjpguhrmhzbgynsw.supabase.co';
@@ -63,6 +64,7 @@
           r.doi || '',
           r.toi || '',
           r.concern || '',
+          r.by || '',
           r.at || '',
           r.createdBy || '',
           rev ? [
@@ -95,8 +97,9 @@
       const dcTokens = (data.docControl && data.docControl.DCL) 
         ? data.docControl.DCL.map(d => (d.at || '') + (d.by || '') + (d.doc || '')).join('|') + '_' + JSON.stringify(data.docControl.DC || {})
         : '';
+      const delTokens = Array.isArray(data.deletedIds) ? data.deletedIds.slice().sort().join('|') : '';
 
-      return fastHash(rTokens + '###' + accTokens + '###' + dcTokens);
+      return fastHash(rTokens + '###' + accTokens + '###' + dcTokens + '###' + delTokens);
     } catch (_) {
       return '';
     }
@@ -163,7 +166,7 @@
   localStorage.setItem = function (key, value) {
     origSetItem(key, value);
     if (isApplyingCloudData) return;
-    if (key === STORAGE_KEY_RECORDS || key === STORAGE_KEY_ACCOUNTS || key === STORAGE_KEY_DOC) {
+    if (key === STORAGE_KEY_RECORDS || key === STORAGE_KEY_ACCOUNTS || key === STORAGE_KEY_DOC || key === STORAGE_KEY_DEL) {
       schedulePushSync();
     }
   };
@@ -179,15 +182,17 @@
       d.lastUpdated = new Date().toISOString();
       return d;
     }
-    let records = [], accounts = {}, docControl = {};
+    let records = [], accounts = {}, docControl = {}, deletedIds = [];
     try { records = JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || '[]'); } catch(_) {}
     try { accounts = JSON.parse(localStorage.getItem(STORAGE_KEY_ACCOUNTS) || '{}'); } catch(_) {}
     try { docControl = JSON.parse(localStorage.getItem(STORAGE_KEY_DOC) || '{}'); } catch(_) {}
+    try { deletedIds = JSON.parse(localStorage.getItem(STORAGE_KEY_DEL) || '[]'); } catch(_) {}
 
     return {
       records: records,
       accounts: accounts,
       docControl: docControl,
+      deletedIds: Array.isArray(deletedIds) ? deletedIds : [],
       lastUpdated: new Date().toISOString()
     };
   }
@@ -334,6 +339,9 @@
         }
         if (cloudData.docControl) {
           origSetItem(STORAGE_KEY_DOC, JSON.stringify(cloudData.docControl));
+        }
+        if (Array.isArray(cloudData.deletedIds)) {
+          origSetItem(STORAGE_KEY_DEL, JSON.stringify(cloudData.deletedIds));
         }
         if (typeof window.render === 'function') {
           window.render();

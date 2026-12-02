@@ -23,6 +23,11 @@ input,select,textarea{width:100%;padding:8px;border:1px solid var(--bd);border-r
 textarea{min-height:80px}
 button.b{background:var(--ac);color:var(--acx);border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font:inherit}
 button.s{background:transparent;color:var(--ac);border:1px solid var(--ac);border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit;font-size:13px}
+button.s.bad{color:var(--bad);border-color:var(--bad)}
+button.s.bad:hover{background:rgba(180,35,24,.08)}
+.act-cell{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.ed-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--bd)}
+.ed-tabs button.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:10px}
 .tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mut);font-weight:600;white-space:nowrap}
@@ -285,17 +290,22 @@ function okTyped(){
   if(c && c.value.trim().toUpperCase()==="RESET") return true;
   return confirm("Sigurado ba kayong nais ituloy ang aksyong ito?");
 }
+function delOne(id){const r=D.find(x=>x.id===id);if(!r)return;if(!confirm("⚠️ Sigurado ba kayong nais burahin ang record na ito?\n\nRef: "+r.ref+"\nEmployee: "+nm(r)+"\nAgency: "+r.agency+"\nStatus: "+status(r)+"\n\nHindi na ito maibabalik."))return;D=D.filter(x=>x.id!==id);if(!DEL_IDS.includes(id))DEL_IDS.push(id);if(DEL_IDS.length>500)DEL_IDS=DEL_IDS.slice(-500);if(typeof PENDING_FILES!=="undefined")delete PENDING_FILES[id];save();if($("#edwrap"))$("#edwrap").style.display="none";toast("Deleted "+r.ref+" ✓");render();}
 function delSel(){
   const ids=[...document.querySelectorAll(".dsel:checked")].map(x=>x.value);
   if(!ids.length){toast("Pumili muna ng records gamit ang checkbox sa kaliwa");return}
   if(!confirm("Sigurado ba kayong nais burahin ang "+ids.length+" napiling record(s)?"))return;
   D=D.filter(r=>!ids.includes(r.id));
+  ids.forEach(id=>{if(!DEL_IDS.includes(id))DEL_IDS.push(id);if(typeof PENDING_FILES!=="undefined")delete PENDING_FILES[id]});
+  if(DEL_IDS.length>500)DEL_IDS=DEL_IDS.slice(-500);
   save();
   toast(ids.length+" record(s) deleted");
   render();
 }
 function delAll(){
   if(!confirm("⚠️ MAHALAGA: Sigurado ba kayong nais burahin ang LAHAT ng records sa system para sa opisyal na paggamit?"))return;
+  D.forEach(r=>{if(r&&r.id&&!DEL_IDS.includes(r.id))DEL_IDS.push(r.id)});
+  if(DEL_IDS.length>500)DEL_IDS=DEL_IDS.slice(-500);
   D=[];
   save();
   const c=$("#rstc");
@@ -328,20 +338,21 @@ if(!ch.length){toast("No changes made");return}
 DC[k]=n;DCL.push({at:now,by:o.eby.trim(),doc:DOCS.find(d=>d[0]===k)[1],ch,why:o.why.trim()});try{localStorage.setItem("dat_dc",JSON.stringify({DC,DCL}))}catch(e){}if(window.MhcCloudSync&&typeof window.MhcCloudSync.push==="function")window.MhcCloudSync.push();toast("Saved and logged");render()}
 function viewH(){return`<div class="card"><h2>Document Control</h2><p class="mut">Controlled-document details for FSSC 22000 documented information. The code, revision number and effective date print in the header of each letter, and every change is logged below. Only the Document Control Officer and Admin Head can edit this.</p></div>`+DOCS.map(d=>{const c=DC[d[0]]||{},l=DCL.filter(x=>x.doc===d[1]).pop();return`<div class="card"><h2>${esc(d[1])}</h2><form data-f="DC" data-k="${d[0]}"><div class="grid"><div><label>Document Code *</label><input name="code" required value="${esc(c.code)}" placeholder="e.g. HR-F-012"></div><div><label>Revision No. *</label><input name="rev" required value="${esc(c.rev)}" placeholder="e.g. 01"></div><div><label>Effective Date *</label><input type="date" name="eff" required value="${esc(c.eff)}"></div><div><label>Updated by *</label><input name="eby" required></div><div class="full"><label>Reason / description of change *</label><input name="why" required placeholder="e.g. Initial issue"></div></div><div class="row"><span class="mut">${l?"Last updated by "+esc(l.by)+", "+fmt(l.at):"Not yet issued"}</span><button class="b">Save</button></div></form></div>`}).join("")+`<div class="card"><h2>Revision history</h2>${DCL.length?`<div class="tw"><table><tr><th>When</th><th>Document</th><th>Updated by</th><th>Changes (old &rarr; new)</th><th>Reason</th></tr>${DCL.slice().reverse().map(l=>`<tr><td>${fmt(l.at)}</td><td>${esc(l.doc)}</td><td>${esc(l.by)}</td><td>${l.ch.map(c=>`<b>${esc(c.f)}:</b> ${esc(c.a||"(blank)")} &rarr; ${esc(c.b||"(blank)")}`).join("<br>")}</td><td>${esc(l.why)}</td></tr>`).join("")}</table></div>`:'<p class="mut">No revisions recorded yet.</p>'}</div>`}
 function viewE(){return`<div class="card"><h2>Accounts &amp; Credentials</h2><p class="mut">Manage passwords and access levels. Passwords are kept strictly confidential. Each user can also change their own password anytime via the "🔑 Change Password" button in the upper right.</p><div class="tw"><table><tr><th>Account</th><th>Access Level</th><th>Status</th><th>Set new password</th></tr>${ACC.map(a=>`<tr><td><b>${esc(a.name)}</b><div class="mut">ID: <code>${esc(a.id)}</code></div></td><td>${a.role==="admin"?"Admin Head / HR (Full access)":a.role==="agency"?"Agency: own records only":a.role==="dco"?"Document control only":"Dept Head (file notices, status, dashboard)"}</td><td>${AC[a.id]?"<span class='tag ok'>Custom Password Active</span>":"<span class='tag'>Default Password Active</span>"}${AC[a.id]?` <button class="s" data-act="rstpw" data-id="${a.id}" style="margin-left:6px">Reset to Default</button>`:""}</td><td><input type="password" id="pw_${a.id}" placeholder="New password" style="width:140px"> <button class="s" data-act="setpw" data-id="${a.id}">Set</button></td></tr>`).join("")}</table></div></div>
-<div class="card"><h2>Delete records</h2><p class="mut">Admin Head only. Deleted records cannot be recovered, so use Export file on tabs A to D first. Tick records for "Delete selected".</p><div class="tw"><table><tr><th></th><th>Ref</th><th>Employee</th><th>Agency</th><th>Status</th></tr>${D.map(r=>`<tr><td><input type="checkbox" class="dsel" value="${r.id}" style="width:auto"></td><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.agency)}</td><td>${esc(status(r))}</td></tr>`).join("")||'<tr><td colspan="5" class="mut">No records.</td></tr>'}</table></div><div class="grid" style="margin-top:10px"><div><label>Type RESET to confirm</label><input id="rstc" autocomplete="off"></div></div><div class="row"><span><button class="s" data-act="delsel">Delete selected</button> <button class="s" data-act="delall">Delete all records</button> <button class="s" data-act="rstall">Reset all passwords (except Admin Head)</button></span></div></div>`}
+<div class="card"><h2>Delete records</h2><p class="mut">Admin Head only. Deleted records cannot be recovered, so use Export file on tabs A to D first. Tick records for "Delete selected", or delete any record individually using the Delete button.</p><div class="tw"><table><tr><th></th><th>Ref</th><th>Employee</th><th>Agency</th><th>Status</th><th>Action</th></tr>${D.map(r=>`<tr><td><input type="checkbox" class="dsel" value="${r.id}" style="width:auto"></td><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.agency)}</td><td>${esc(status(r))}</td><td class="act-cell">${delBtn(r)}</td></tr>`).join("")||'<tr><td colspan="6" class="mut">No records.</td></tr>'}</table></div><div class="grid" style="margin-top:10px"><div><label>Type RESET to confirm</label><input id="rstc" autocomplete="off"></div></div><div class="row"><span><button class="s" data-act="delsel">Delete selected</button> <button class="s" data-act="delall">Delete all records</button> <button class="s" data-act="rstall">Reset all passwords (except Admin Head)</button></span></div></div>`}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let mem=null;
 function load(){try{return JSON.parse(localStorage.getItem("dat1")||"[]")}catch(e){return mem||[]}}
-let D=load(),role="admin",ag=AG[0],tab="A",fStatus="",fQ="";
+let DEL_IDS=[];try{DEL_IDS=JSON.parse(localStorage.getItem("dat_del")||"[]");if(!Array.isArray(DEL_IDS))DEL_IDS=[]}catch(e){DEL_IDS=[]}
+let D=load().filter(r=>r&&!DEL_IDS.includes(r.id)),role="admin",ag=AG[0],tab="A",fStatus="",fQ="";
 D.forEach(r=>{if(MAP[r.agency])r.agency=MAP[r.agency];if(r.dept==="PLI")r.dept="Quality"});
-function save(){mem=D;try{localStorage.setItem("dat1",JSON.stringify(D))}catch(e){}if(window.MhcCloudSync&&typeof window.MhcCloudSync.forceSync==="function"){window.MhcCloudSync.forceSync();}else if(window.MhcCloudSync&&typeof window.MhcCloudSync.push==="function"){window.MhcCloudSync.push();}}
+function save(){mem=D;try{localStorage.setItem("dat1",JSON.stringify(D));localStorage.setItem("dat_del",JSON.stringify(DEL_IDS))}catch(e){}if(window.MhcCloudSync&&typeof window.MhcCloudSync.forceSync==="function"){window.MhcCloudSync.forceSync();}else if(window.MhcCloudSync&&typeof window.MhcCloudSync.push==="function"){window.MhcCloudSync.push();}}
 
 window.getDatData = function() {
   return {
     records: D,
     accounts: AC,
-    docControl: { DC: DC, DCL: DCL }
+    docControl: { DC: DC, DCL: DCL }, deletedIds: DEL_IDS
   };
 };
 
@@ -360,6 +371,14 @@ function getRecordTimestamp(r) {
 
 window.applyDatData = function(cloudData) {
   if (!cloudData) return;
+  if (Array.isArray(cloudData.deletedIds)) {
+    const delSet = new Set(DEL_IDS);
+    cloudData.deletedIds.forEach(id => { if (id) delSet.add(id); });
+    DEL_IDS = Array.from(delSet).slice(-500);
+    try { localStorage.setItem("dat_del", JSON.stringify(DEL_IDS)); } catch(e) {}
+  }
+  const activeDelSet = new Set(DEL_IDS);
+
   if (Array.isArray(cloudData.records)) {
     cloudData.records.forEach(r => {
       if (MAP[r.agency]) r.agency = MAP[r.agency];
@@ -368,6 +387,7 @@ window.applyDatData = function(cloudData) {
 
     const localMap = new Map();
     D.forEach(r => {
+      if (!r || activeDelSet.has(r.id)) return;
       if (MAP[r.agency]) r.agency = MAP[r.agency];
       if (r.dept === "PLI") r.dept = "Quality";
       localMap.set(r.id, r);
@@ -377,6 +397,7 @@ window.applyDatData = function(cloudData) {
     const processedIds = new Set();
 
     cloudData.records.forEach(cloudR => {
+      if (!cloudR || activeDelSet.has(cloudR.id)) return;
       processedIds.add(cloudR.id);
       const localR = localMap.get(cloudR.id);
       if (!localR) {
@@ -401,7 +422,7 @@ window.applyDatData = function(cloudData) {
 
     const cloudUpdatedTs = cloudData.lastUpdated ? new Date(cloudData.lastUpdated).getTime() : 0;
     localMap.forEach((localR, id) => {
-      if (!processedIds.has(id)) {
+      if (!processedIds.has(id) && !activeDelSet.has(id)) {
         const localTs = getRecordTimestamp(localR);
         if (localTs > cloudUpdatedTs) {
           mergedList.push(localR);
@@ -411,6 +432,12 @@ window.applyDatData = function(cloudData) {
 
     D.length = 0;
     mergedList.forEach(r => D.push(r));
+    mem = D;
+    try { localStorage.setItem("dat1", JSON.stringify(D)); } catch(e) {}
+  } else if (activeDelSet.size) {
+    const filtered = D.filter(r => r && !activeDelSet.has(r.id));
+    D.length = 0;
+    filtered.forEach(r => D.push(r));
     mem = D;
     try { localStorage.setItem("dat1", JSON.stringify(D)); } catch(e) {}
   }
@@ -460,7 +487,7 @@ function viewA(){const v=vis();return`<div class="card"><h2>A. Notice of Attenti
 <div><label>Reported date/time</label><input value="Automatic on submit" disabled></div>
 <div class="full"><label>Concern *</label><textarea name="concern" required></textarea></div></div>
 <div class="row"><span class="mut">Total notices: ${v.length}</span><span><button type="button" class="s" data-act="csv">Export file (CSV)</button> <button type="reset" class="s" style="margin-right:6px">Reset Form</button> <button class="b">Submit</button></span></div></form></div>
-<div class="card"><h2>Recent notices</h2>${v.length?v.slice().reverse().slice(0,8).map(r=>`<div style="padding:8px 0;border-top:1px solid var(--bd)">${info(r)}</div>`).join(""):'<p class="mut">None yet.</p>'}</div>`}
+<div class="card"><h2>Recent notices</h2>${v.length?v.slice().reverse().slice(0,8).map(r=>`<div style="padding:8px 0;border-top:1px solid var(--bd)">${info(r)}<div class="act-cell" style="margin-top:6px">${edBtns(r,"A")}</div></div>`).join(""):'<p class="mut">None yet.</p>'}</div>`}
 
 let PENDING_FILES={};
 function handleFileSelect(inp, id){
@@ -533,7 +560,7 @@ function viewAttachedFile(id){
 
 function viewB(){const v=vis(),p=v.filter(r=>!r.rev),d=v.filter(r=>r.rev);
 return`<div class="card"><h2>B. Agency review</h2><p class="mut">Pending review: ${p.length}. Minor: DAR. Major/Critical: Showcause letter with explanation period. Or Commitment Letter.</p>
-${p.map(r=>`<div style="padding:10px 0;border-top:1px solid var(--bd)">${info(r)}<form data-f="B" data-id="${r.id}"><div class="grid" style="margin-top:8px">
+${p.map(r=>`<div style="padding:10px 0;border-top:1px solid var(--bd)"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:240px">${info(r)}</div><div class="act-cell"><button type="button" class="s" data-act="edit" data-k="A" data-id="${r.id}">✏️ Edit NOA</button> ${delBtn(r)}</div></div><form data-f="B" data-id="${r.id}"><div class="grid" style="margin-top:8px">
 <div><label>Classification *</label><select name="cat"><option value="Minor">1. Minor offense (DAR)</option><option value="Major">2. Major offense (Showcause)</option><option value="Critical">2. Critical offense (Showcause)</option><option value="Commitment">3. Commitment letter</option></select></div>
 <div><label>Offense / violation * (e.g. attendance)</label><input name="offense" required></div>
 <div><label>Explanation within (Major/Critical)</label><select name="days"><option value="1">1 day</option><option value="3">3 days</option><option value="5">5 days</option></select></div>
@@ -547,7 +574,7 @@ function docBtns(r){const c=r.rev&&r.rev.cat;if(!c)return"";let b="";if(c==="Min
 
 function viewC(){const v=vis().filter(isMC),o=v.filter(r=>!r.fin),c=v.filter(r=>r.fin);
 return`<div class="card"><h2>C. Review of Major and Critical offenses</h2>
-${o.map(r=>{const dd=due(r);return`<div style="padding:10px 0;border-top:1px solid var(--bd)">${info(r)}<div class="mut">${esc(r.rev.cat)} offense: ${esc(r.rev.offense)} &middot; Explanation due ${dd.toLocaleDateString("en-PH",{dateStyle:"medium"})}</div>
+${o.map(r=>{const dd=due(r);return`<div style="padding:10px 0;border-top:1px solid var(--bd)"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:240px">${info(r)}</div><div class="act-cell"><button type="button" class="s" data-act="edit" data-k="B" data-id="${r.id}">✏️ Edit</button> ${delBtn(r)}</div></div><div class="mut">${esc(r.rev.cat)} offense: ${esc(r.rev.offense)} &middot; Explanation due ${dd.toLocaleDateString("en-PH",{dateStyle:"medium"})}</div>
 <form data-f="C" data-id="${r.id}"><div class="grid" style="margin-top:8px">
 <div class="full"><label>Violation *</label><input name="viol" required value="${esc(r.rev.offense)}"></div>
 <div class="full"><label>Employee explanation * (enter "No explanation submitted" if none)</label><textarea name="expl" required></textarea></div>
@@ -563,8 +590,8 @@ function viewD(){const st=["Pending agency review","DAR issued (minor)","Commitm
 const v=vis().filter(r=>(!fStatus||status(r)===fStatus)&&(!fQ||(nm(r)+r.ref+r.agency).toLowerCase().includes(fQ.toLowerCase())));
 return`<div class="card"><h2>D. Status of Notice of Attention / DAR</h2><div class="grid"><div><label>Status</label><select id="fs"><option value="">All</option>${st.map(s=>`<option${s===fStatus?" selected":""}>${s}</option>`).join("")}</select></div><div><label>Search</label><input id="fq" value="${esc(fQ)}" placeholder="Name, ref, agency"></div></div><div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button type="button" class="s sm" onclick="resetDatFilters()">Reset Filters</button><button type="button" class="s sm" onclick="manualSyncRefresh()">🔄 Sync / Refresh Records</button>${role==="admin"?` <button type="button" class="s sm" onclick="delAll()" style="color:var(--bad);border-color:var(--bad)">🗑️ Reset All Records</button>`:""}</div>
 <div class="row"><span class="mut">${v.length} record(s)</span><button class="s" data-act="csv">Export file (CSV)</button></div>
-<div class="tw"><table><tr><th>Ref</th><th>Employee</th><th>Agency</th><th>Incident</th><th>Level</th><th>Explanation due</th><th>Status</th><th>Docs</th></tr>
-${v.map(r=>`<tr><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.agency)}</td><td>${fd(r.doi)}</td><td>${esc(lvl(r))||"-"}</td><td>${isMC(r)?due(r).toLocaleDateString("en-PH",{dateStyle:"medium"}):"-"}</td><td>${tag(r)}</td><td>${docBtns(r)}</td></tr>`).join("")}</table></div></div>`}
+<div class="tw"><table><tr><th>Ref</th><th>Employee</th><th>Agency</th><th>Incident</th><th>Level</th><th>Explanation due</th><th>Status</th><th>Docs</th><th>Actions</th></tr>
+${v.map(r=>`<tr><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.agency)}</td><td>${fd(r.doi)}</td><td>${esc(lvl(r))||"-"}</td><td>${isMC(r)?due(r).toLocaleDateString("en-PH",{dateStyle:"medium"}):"-"}</td><td>${tag(r)}</td><td>${docBtns(r)}</td><td class="act-cell"><button type="button" class="s" data-act="edit" data-k="${r.fin?"C":r.rev?"B":"A"}" data-id="${r.id}">✏️ Edit</button>${r.log&&r.log.length?` <button type="button" class="s" data-act="edit" data-k="H" data-id="${r.id}">History (${r.log.length})</button>`:""} ${delBtn(r)}</td></tr>`).join("")}</table></div></div>`}
 
 
 
@@ -620,22 +647,39 @@ const ks={A:["noa"],B:["tracker","sc","dar","cl"],C:["tracker","dar"],D:["tracke
 const ds=rows.map(r=>r.doi).filter(Boolean).sort(),cov=ds.length?(ds[0]===ds[ds.length-1]?ymd(ds[0]):ymd(ds[0])+"-"+ymd(ds[ds.length-1])):ymd(new Date().toISOString().slice(0,10));
 saveFile(fname(DC[ks[0]]||{},ks[0]==="noa"?"Notice of Attention":"Disciplinary Action Tracker - "+{B:"Agency Review",C:"Major and Critical Review",D:"Status"}[tab],cov,".csv"),"\ufeff"+meta.concat([COLS.slice(0,n).concat(COLS.slice(21))],rows.map(r=>rowOf(r).slice(0,n).concat(rowOf(r).slice(21)))).map(a=>a.map(q).join(",")).join("\n"))}
 
-const edBtns=(r,k)=>`<button class="s" data-act="edit" data-k="${k}" data-id="${r.id}">Edit</button>`+(r.log&&r.log.length?` <button class="s" data-act="edit" data-k="H" data-id="${r.id}">History (${r.log.length})</button>`:"");
+const delBtn=r=>`<button type="button" class="s bad" data-act="delone" data-id="${r.id}" title="Delete ${esc(r.ref)}">🗑️ Delete</button>`;
+const edBtns=(r,k)=>`<button type="button" class="s" data-act="edit" data-k="${k}" data-id="${r.id}">✏️ Edit</button>`+(r.log&&r.log.length?` <button type="button" class="s" data-act="edit" data-k="H" data-id="${r.id}">History (${r.log.length})</button>`:"")+" "+delBtn(r);
 const selO=(l,v)=>l.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
 function diff(a,b,lab){return Object.keys(lab).filter(k=>String(a[k]||"")!==String(b[k]||"")).map(k=>({f:lab[k],a:a[k]||"",b:b[k]||""}))}
-function saveEdit(k,o,r,now){let ch,sec;
-if(k==="EB"){const v=r.rev,mc=o.cat==="Major"||o.cat==="Critical",n={cat:o.cat,offense:o.offense.trim(),days:mc?o.days:v.days,nth:o.cat==="Minor"?o.nth:"",act:o.cat==="Minor"?o.act:"",rep:o.cat==="Minor"?o.rep:""};
-if(PENDING_FILES[r.id]){v.file=PENDING_FILES[r.id];delete PENDING_FILES[r.id];}
-ch=diff(v,n,{cat:"Classification",offense:"Offense",days:"Explanation days",nth:"Offense no.",act:"Action/Recommendation",rep:"When Repeated"});if(ch.length)Object.assign(v,n);sec="Agency review (B)"}
+function saveEdit(k,o,r,now){let ch=[],sec="",fileChanged=false;
+if(k==="EA"){const n={sur:o.sur.trim(),first:o.first.trim(),mi:o.mi.trim(),agency:role==="agency"?r.agency:o.agency,dept:o.dept.trim(),doi:o.doi,toi:o.toi,concern:o.concern.trim(),by:o.by.trim()};
+ch=diff(r,n,{sur:"Surname",first:"First name",mi:"M.I.",agency:"Agency / Company",dept:"Department",doi:"Date of incident",toi:"Time of incident",concern:"Concern",by:"Reported by"});if(ch.length)Object.assign(r,n);sec="Notice of Attention (A)"}
+else if(k==="EB"){const v=r.rev,mc=o.cat==="Major"||o.cat==="Critical",n={cat:o.cat,offense:o.offense.trim(),days:mc?o.days:v.days,nth:o.cat==="Minor"?o.nth:"",act:o.cat==="Minor"?o.act:"",rep:o.cat==="Minor"?o.rep:""};
+ch=diff(v,n,{cat:"Classification",offense:"Offense",days:"Explanation days",nth:"Offense no.",act:"Action/Recommendation",rep:"When Repeated"});if(ch.length)Object.assign(v,n);
+if(PENDING_FILES[r.id]){const oldFn=v.file?v.file.name:"";v.file=PENDING_FILES[r.id];delete PENDING_FILES[r.id];fileChanged=true;ch.push({f:"Attached Letter",a:oldFn||"(none)",b:v.file.name})}
+sec="Agency review (B)"}
 else{const v=r.fin,n={viol:o.viol.trim(),expl:o.expl.trim(),edate:o.edate,nth:o.nth,rec:o.rec,rep:o.rep,recd:o.recd.trim()};
 ch=diff(v,n,{viol:"Violation",expl:"Explanation",edate:"Explanation date",nth:"Offense no.",rec:"Action/Recommendation",rep:"When Repeated",recd:"Remarks"});if(ch.length)Object.assign(v,n);sec="Major/Critical review (C)"}
-if(!ch.length&&!v.file){toast("No changes made");return}
-(r.log=r.log||[]).push({at:now,acct:user.name,by:o.eby.trim(),sec,ch,why:o.why.trim()});save();$("#edwrap").style.display="none";toast("Changes saved and logged");render()}
-function openEdit(id,k){const r=D.find(x=>x.id===id);let h="";
-const foot=`<div class="grid" style="margin-top:10px"><div><label>Edited by *</label><input name="eby" required></div><div><label>Reason for change *</label><input name="why" required></div></div><div class="row"><button type="button" class="s" data-act="edclose">Cancel</button><button class="b">Save changes</button></div></form>`;
-if(k==="H"){h=`<h2>Edit history - ${esc(r.ref)}</h2>`+((r.log||[]).length?`<div class="tw"><table><tr><th>When</th><th>Edited by</th><th>Section</th><th>Changes (old &rarr; new)</th><th>Reason</th></tr>${r.log.slice().reverse().map(l=>`<tr><td>${fmt(l.at)}</td><td>${esc(l.by)}</td><td>${esc(l.sec)}</td><td>${l.ch.map(c=>`<b>${esc(c.f)}:</b> ${esc(c.a||"(blank)")} &rarr; ${esc(c.b||"(blank)")}`).join("<br>")}</td><td>${esc(l.why)}</td></tr>`).join("")}</table></div>`:'<p class="mut">No edits yet.</p>')+`<div class="row"><span class="mut">Original review: ${esc(r.rev.by)}, ${fmt(r.rev.at)}</span><button class="s" data-act="edclose">Close</button></div>`}
-else if(k==="B"){const v=r.rev,m=v.cat==="Minor"?"":"display:none";h=`<h2>Edit review - ${esc(r.ref)} ${esc(nm(r))}</h2><form data-f="EB" data-id="${id}"><div class="grid"><div><label>Classification</label><select name="cat">${selO(["Minor","Major","Critical","Commitment"],v.cat)}</select></div><div><label>Offense / violation</label><input name="offense" required value="${esc(v.offense)}"></div><div><label>Explanation within (Major/Critical)</label><select name="days"><option value="1"${v.days==="1"?" selected":""}>1 day</option><option value="3"${v.days==="3"?" selected":""}>3 days</option><option value="5"${v.days==="5"?" selected":""}>5 days</option></select></div><div class="mn" style="${m}"><label>Offense no. (Minor)</label><select name="nth">${selO(NTH,v.nth||"1st")}</select></div><div class="mn full" style="${m}"><label>Action / Recommendation (Minor)</label><select name="act">${selO(MIN,v.act||MIN[0])}</select></div><div class="mn full" style="${m}"><label>When Repeated - Action / Recommendation (Minor)</label><select name="rep"><option value="">-</option>${selO(MIN,v.rep||"")}</select></div>${v.file?`<div class="full" style="padding:6px;background:var(--bg);border-radius:6px;margin:4px 0">Naka-attach na sulat: <b>${esc(v.file.name)}</b> <button type="button" class="s" onclick="viewAttachedFile('${id}')" style="margin-left:6px">Tingnan</button></div>`:""}<div class="full"><label>Palitan / Mag-upload ng Disciplinary Action Letter (PDF / Larawan / Scan)</label><input type="file" accept=".pdf,image/*,.doc,.docx" onchange="handleFileSelect(this, '${id}')"><div id="file_preview_${id}"></div></div></div>`+foot}
-else{const v=r.fin;h=`<h2>Edit Major/Critical review - ${esc(r.ref)} ${esc(nm(r))}</h2><form data-f="EC" data-id="${id}"><div class="grid"><div class="full"><label>Violation</label><input name="viol" required value="${esc(v.viol)}"></div><div class="full"><label>Employee explanation</label><textarea name="expl" required>${esc(v.expl)}</textarea></div><div><label>Date explanation received</label><input type="date" name="edate" value="${esc(v.edate)}"></div><div><label>Offense no.</label><select name="nth">${selO(NTH.slice(0,3),v.nth)}</select></div><div class="full"><label>Action / Recommendation</label><select name="rec">${selO(MAJ,v.rec)}</select></div><div class="full"><label>When Repeated - Action / Recommendation</label><select name="rep"><option value="">-</option>${selO(MAJ,v.rep||"")}</select></div><div class="full"><label>Remarks</label><input name="recd" value="${esc(v.recd)}"></div></div>`+foot}
+if(!ch.length&&!fileChanged){toast("No changes made");return}
+(r.log=r.log||[]).push({at:now,acct:user.name,by:o.eby.trim(),sec,ch,why:o.why.trim()});save();$("#edwrap").style.display="none";toast("Changes saved and logged ✓");render()}
+
+
+
+
+
+
+
+function openEdit(id,k){const r=D.find(x=>x.id===id);if(!r)return;let h="";
+const edNav=`<div class="ed-tabs"><button type="button" class="s${k==="A"?" on":""}" data-act="edit" data-k="A" data-id="${id}">📝 Notice Details (A)</button>${r.rev?`<button type="button" class="s${k==="B"?" on":""}" data-act="edit" data-k="B" data-id="${id}">📋 Agency Review (B)</button>`:""}${r.fin?`<button type="button" class="s${k==="C"?" on":""}" data-act="edit" data-k="C" data-id="${id}">⚖️ Major/Critical (C)</button>`:""}${(r.log&&r.log.length)?`<button type="button" class="s${k==="H"?" on":""}" data-act="edit" data-k="H" data-id="${id}">📜 History (${r.log.length})</button>`:""}</div>`;
+const foot=`<div class="grid" style="margin-top:10px"><div><label>Edited by *</label><input name="eby" required></div><div><label>Reason for change *</label><input name="why" required></div></div><div class="row"><button type="button" class="s bad" data-act="delone" data-id="${id}">🗑️ Delete This Record</button><span><button type="button" class="s" data-act="edclose" style="margin-right:6px">Cancel</button><button class="b">Save changes</button></span></div></form>`;
+if(k==="H"){h=edNav+`<h2>Edit history - ${esc(r.ref)}</h2>`+((r.log||[]).length?`<div class="tw"><table><tr><th>When</th><th>Edited by</th><th>Section</th><th>Changes (old &rarr; new)</th><th>Reason</th></tr>${r.log.slice().reverse().map(l=>`<tr><td>${fmt(l.at)}</td><td>${esc(l.by)}</td><td>${esc(l.sec)}</td><td>${l.ch.map(c=>`<b>${esc(c.f)}:</b> ${esc(c.a||"(blank)")} &rarr; ${esc(c.b||"(blank)")}`).join("<br>")}</td><td>${esc(l.why)}</td></tr>`).join("")}</table></div>`:'<p class="mut">No edits yet.</p>')+`<div class="row"><span class="mut">${r.rev?`Original review: ${esc(r.rev.by)}, ${fmt(r.rev.at)}`:`Reported by: ${esc(r.by)}, ${fmt(r.at)}`}</span><span><button type="button" class="s bad" data-act="delone" data-id="${id}" style="margin-right:6px">🗑️ Delete This Record</button><button type="button" class="s" data-act="edclose">Close</button></span></div>`}
+else if(k==="A"){const deptOpts=(DEPTS.includes(r.dept)?DEPTS:[r.dept,...DEPTS]).filter(Boolean);h=edNav+`<h2>Edit Notice of Attention - ${esc(r.ref)}</h2><form data-f="EA" data-id="${id}"><div class="grid"><div><label>Surname *</label><input name="sur" required value="${esc(r.sur)}"></div><div><label>First name *</label><input name="first" required value="${esc(r.first)}"></div><div><label>M.I. (optional)</label><input name="mi" maxlength="3" value="${esc(r.mi||"")}"></div><div><label>Agency / Company *</label><select name="agency"${role==="agency"?" disabled":""}>${agOpts(r.agency)}</select></div><div><label>Department *</label><select name="dept" required>${deptOpts.map(d=>`<option${d===r.dept?" selected":""}>${esc(d)}</option>`).join("")}</select></div><div><label>Reported by *</label><input name="by" required value="${esc(r.by)}"></div><div><label>Date of incident *</label><input type="date" name="doi" required value="${esc(r.doi)}"></div><div><label>Time of incident *</label><input type="time" name="toi" required value="${esc(r.toi)}"></div><div class="full"><label>Concern *</label><textarea name="concern" required>${esc(r.concern)}</textarea></div></div>`+foot}
+else if(k==="B"){const v=r.rev,m=v.cat==="Minor"?"":"display:none";h=edNav+`<h2>Edit review - ${esc(r.ref)} ${esc(nm(r))}</h2><form data-f="EB" data-id="${id}"><div class="grid"><div><label>Classification</label><select name="cat">${selO(["Minor","Major","Critical","Commitment"],v.cat)}</select></div><div><label>Offense / violation</label><input name="offense" required value="${esc(v.offense)}"></div><div><label>Explanation within (Major/Critical)</label><select name="days"><option value="1"${v.days==="1"?" selected":""}>1 day</option><option value="3"${v.days==="3"?" selected":""}>3 days</option><option value="5"${v.days==="5"?" selected":""}>5 days</option></select></div><div class="mn" style="${m}"><label>Offense no. (Minor)</label><select name="nth">${selO(NTH,v.nth||"1st")}</select></div><div class="mn full" style="${m}"><label>Action / Recommendation (Minor)</label><select name="act">${selO(MIN,v.act||MIN[0])}</select></div><div class="mn full" style="${m}"><label>When Repeated - Action / Recommendation (Minor)</label><select name="rep"><option value="">-</option>${selO(MIN,v.rep||"")}</select></div>${v.file?`<div class="full" style="padding:6px;background:var(--bg);border-radius:6px;margin:4px 0">Naka-attach na sulat: <b>${esc(v.file.name)}</b> <button type="button" class="s" onclick="viewAttachedFile('${id}')" style="margin-left:6px">Tingnan</button></div>`:""}<div class="full"><label>Palitan / Mag-upload ng Disciplinary Action Letter (PDF / Larawan / Scan)</label><input type="file" accept=".pdf,image/*,.doc,.docx" onchange="handleFileSelect(this, '${id}')"><div id="file_preview_${id}"></div></div></div>`+foot}
+else{const v=r.fin;h=edNav+`<h2>Edit Major/Critical review - ${esc(r.ref)} ${esc(nm(r))}</h2><form data-f="EC" data-id="${id}"><div class="grid"><div class="full"><label>Violation</label><input name="viol" required value="${esc(v.viol)}"></div><div class="full"><label>Employee explanation</label><textarea name="expl" required>${esc(v.expl)}</textarea></div><div><label>Date explanation received</label><input type="date" name="edate" value="${esc(v.edate)}"></div><div><label>Offense no.</label><select name="nth">${selO(NTH.slice(0,3),v.nth)}</select></div><div class="full"><label>Action / Recommendation</label><select name="rec">${selO(MAJ,v.rec)}</select></div><div class="full"><label>When Repeated - Action / Recommendation</label><select name="rep"><option value="">-</option>${selO(MAJ,v.rep||"")}</select></div><div class="full"><label>Remarks</label><input name="recd" value="${esc(v.recd)}"></div></div>`+foot}
+
+
+
+
 $("#ed").innerHTML=h;fillBy("#ed");$("#edwrap").style.display="block"}
 let curDoc="",curT="",curR="";
 function openDoc(r,t){const L="fil-PH",now=new Date().toLocaleDateString(L,{dateStyle:"long"}),co=esc(r.agency);
@@ -660,6 +704,7 @@ else if(a==="edit")openEdit(b.dataset.id,b.dataset.k);
 else if(a==="edclose")$("#edwrap").style.display="none";
 else if(a==="setpw")setPw(b.dataset.id);
 else if(a==="logout")logout();
+else if(a==="delone")delOne(b.dataset.id);
 else if(a==="delsel")delSel();
 else if(a==="delall")delAll();
 else if(a==="rstpw")rstPw(b.dataset.id);
@@ -678,7 +723,7 @@ if(f.dataset.f==="PW"){doChangePw(e);return}
 if(f.dataset.f==="DC"){saveDC(f.dataset.k,o,now);return}
 if(f.dataset.f==="A"){const ref="NOA-"+new Date().getFullYear()+"-"+String(Math.max(0,...D.map(r=>+r.ref.slice(-4)||0))+1).padStart(4,"0");D.push({id:"i"+Date.now(),ref,sur:o.sur.trim(),first:o.first.trim(),mi:o.mi.trim(),agency:role==="agency"?ag:o.agency,dept:o.dept.trim(),doi:o.doi,toi:o.toi,concern:o.concern.trim(),by:o.by.trim(),at:now,createdBy:user.name});save();toast("Submitted "+ref);render();return}
 const r=D.find(x=>x.id===f.dataset.id);
-if(f.dataset.f==="EB"||f.dataset.f==="EC"){saveEdit(f.dataset.f,o,r,now);return}
+if(f.dataset.f==="EA"||f.dataset.f==="EB"||f.dataset.f==="EC"){saveEdit(f.dataset.f,o,r,now);return}
 if(f.dataset.f==="B"){const attachedFile=PENDING_FILES[r.id]||(r.rev&&r.rev.file)||null;r.rev={cat:o.cat,offense:o.offense.trim(),days:o.days,by:o.by.trim(),at:now,nth:o.cat==="Minor"?o.nth:"",act:o.cat==="Minor"?o.act:"",rep:o.cat==="Minor"?o.rep:"",file:attachedFile};delete PENDING_FILES[r.id];save();toast("Review saved"+(attachedFile?" with attached letter":""));render();openDoc(r,o.cat==="Minor"?"dar":o.cat==="Commitment"?"cl":"sc")}
 if(f.dataset.f==="C"){r.fin={viol:o.viol.trim(),expl:o.expl.trim(),edate:o.edate,nth:o.nth,rec:o.rec,rep:o.rep,recd:o.recd.trim(),by:o.by.trim(),at:now};save();render();openDoc(r,"dar")}});
 document.addEventListener("input",e=>{if(e.target.id==="fq"){fQ=e.target.value;const p=e.target.selectionStart;render();const i=$("#fq");i.focus();i.setSelectionRange(p,p)}});
