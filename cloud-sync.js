@@ -67,6 +67,11 @@
           r.by || '',
           r.at || '',
           r.createdBy || '',
+          r.deleted ? '1' : '0',
+          r.deletedAt || '',
+          r.deletedBy || '',
+          r.deleteReason || '',
+          r.restoredAt || '',
           rev ? [
             rev.cat || '',
             rev.offense || '',

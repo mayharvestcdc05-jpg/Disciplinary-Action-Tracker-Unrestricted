@@ -285,34 +285,77 @@ function tryRestoreSession(){
 async function setPw(id){const v=$("#pw_"+id).value;if(v.length<6){toast("Use at least 6 characters");return}AC[id]=await hp(id,v);saveAc();toast("Password set");render()}
 function fillBy(s){s=s||"#view";document.querySelectorAll(s+' input[name="by"],'+s+' input[name="eby"]').forEach(i=>{if(!i.value)i.value=user.name})}
 function adminOnly(){return true}
+const isAdminHead=()=>!!(user&&user.id==="adminhead");
 function okTyped(){
   const c=$("#rstc");
   if(c && c.value.trim().toUpperCase()==="RESET") return true;
   return confirm("Sigurado ba kayong nais ituloy ang aksyong ito?");
 }
-function delOne(id){if(role!=="admin"){toast("Admin account lamang ang pwedeng mag-delete ng record.");return}const r=D.find(x=>x.id===id);if(!r)return;if(!confirm("⚠️ Sigurado ba kayong nais burahin ang record na ito?\n\nRef: "+r.ref+"\nEmployee: "+nm(r)+"\nAgency: "+r.agency+"\nStatus: "+status(r)+"\n\nHindi na ito maibabalik."))return;D=D.filter(x=>x.id!==id);if(!DEL_IDS.includes(id))DEL_IDS.push(id);if(DEL_IDS.length>500)DEL_IDS=DEL_IDS.slice(-500);if(typeof PENDING_FILES!=="undefined")delete PENDING_FILES[id];save();if($("#edwrap"))$("#edwrap").style.display="none";toast("Deleted "+r.ref+" ✓");render();}
+function delOne(id){
+  if(!isAdminHead()){toast("Admin Head account lamang ang pwedeng mag-delete ng record.");return}
+  const r=D.find(x=>x.id===id&&!x.deleted);
+  if(!r)return;
+  if(!confirm("⚠️ Sigurado ba kayong nais burahin ang record na ito?\n\nRef: "+r.ref+"\nEmployee: "+nm(r)+"\nAgency: "+r.agency+"\nStatus: "+status(r)+"\n\n(Makikita pa rin ito at pwedeng ibalik sa Deleted Archive ng Admin Head.)"))return;
+  const reason=(prompt("(Opsyonal) Dahilan ng pag-delete sa "+r.ref+":","")||"").trim();
+  const now=new Date().toISOString();
+  r.deleted=true;r.deletedAt=now;r.deletedBy=user.name;r.deleteReason=reason;
+  (r.log=r.log||[]).push({at:now,acct:user.name,by:user.name,sec:"Delete (Admin Head)",ch:[{f:"Record Status",a:"Active",b:"Deleted (Archived)"}],why:reason||"Deleted by Admin Head"});
+  save();
+  if($("#edwrap"))$("#edwrap").style.display="none";
+  toast("Moved "+r.ref+" to Deleted Archive ✓");
+  render();
+}
+function restoreOne(id){
+  if(!isAdminHead()){toast("Admin Head account lamang ang pwedeng mag-restore ng record.");return}
+  const r=D.find(x=>x.id===id&&x.deleted);
+  if(!r)return;
+  if(!confirm("♻️ Ibalik ang record na "+r.ref+" ("+nm(r)+") sa Active Records?"))return;
+  const now=new Date().toISOString();
+  r.deleted=false;r.deletedAt="";r.deletedBy="";r.deleteReason="";r.restoredAt=now;
+  DEL_IDS=DEL_IDS.filter(x=>x!==id);
+  (r.log=r.log||[]).push({at:now,acct:user.name,by:user.name,sec:"Restore (Admin Head)",ch:[{f:"Record Status",a:"Deleted (Archived)",b:"Active (Restored)"}],why:"Restored by Admin Head"});
+  save();
+  if($("#edwrap"))$("#edwrap").style.display="none";
+  toast("Restored "+r.ref+" to Active Records ✓");
+  render();
+}
+function permDel(id){
+  if(!isAdminHead()){toast("Admin Head account lamang ang pwedeng mag-purge ng record.");return}
+  const r=D.find(x=>x.id===id);
+  if(!r)return;
+  const typed=prompt("⚠️ PERMANENT DELETE: Hindi na ito maibabalik kailanman.\n\nRef: "+r.ref+" ("+nm(r)+")\n\nI-type ang DELETE para burahin nang tuluyan:","");
+  if(!typed||typed.trim().toUpperCase()!=="DELETE"){toast("Cancelled permanent delete.");return}
+  D=D.filter(x=>x.id!==id);
+  if(!DEL_IDS.includes(id))DEL_IDS.push(id);
+  if(DEL_IDS.length>500)DEL_IDS=DEL_IDS.slice(-500);
+  if(typeof PENDING_FILES!=="undefined")delete PENDING_FILES[id];
+  save();
+  if($("#edwrap"))$("#edwrap").style.display="none";
+  toast("Permanently deleted "+r.ref);
+  render();
+}
 function delSel(){
-  if(role!=="admin"){toast("Admin account lamang ang pwedeng mag-delete ng record.");return}
+  if(!isAdminHead()){toast("Admin Head account lamang ang pwedeng mag-delete ng record.");return}
   const ids=[...document.querySelectorAll(".dsel:checked")].map(x=>x.value);
   if(!ids.length){toast("Pumili muna ng records gamit ang checkbox sa kaliwa");return}
-  if(!confirm("Sigurado ba kayong nais burahin ang "+ids.length+" napiling record(s)?"))return;
-  D=D.filter(r=>!ids.includes(r.id));
-  ids.forEach(id=>{if(!DEL_IDS.includes(id))DEL_IDS.push(id);if(typeof PENDING_FILES!=="undefined")delete PENDING_FILES[id]});
-  if(DEL_IDS.length>500)DEL_IDS=DEL_IDS.slice(-500);
+  if(!confirm("Sigurado ba kayong nais ilipat sa Deleted Archive ang "+ids.length+" napiling record(s)?"))return;
+  const now=new Date().toISOString();D.forEach(r=>{if(r&&ids.includes(r.id)&&!r.deleted){r.deleted=true;r.deletedAt=now;r.deletedBy=user.name;r.deleteReason="Bulk deleted by Admin Head";(r.log=r.log||[]).push({at:now,acct:user.name,by:user.name,sec:"Delete (Admin Head)",ch:[{f:"Record Status",a:"Active",b:"Deleted (Archived)"}],why:"Bulk deleted by Admin Head"});}});
+
+
   save();
-  toast(ids.length+" record(s) deleted");
+  toast(ids.length+" record(s) moved to Deleted Archive ✓");
   render();
 }
 function delAll(){
-  if(role!=="admin"){toast("Admin account lamang ang pwedeng mag-delete ng record.");return}
+  if(!isAdminHead()){toast("Admin Head account lamang ang pwedeng mag-delete ng record.");return}
   if(!confirm("⚠️ MAHALAGA: Sigurado ba kayong nais burahin ang LAHAT ng records sa system para sa opisyal na paggamit?"))return;
-  D.forEach(r=>{if(r&&r.id&&!DEL_IDS.includes(r.id))DEL_IDS.push(r.id)});
-  if(DEL_IDS.length>500)DEL_IDS=DEL_IDS.slice(-500);
-  D=[];
+  const actList=D.filter(r=>r&&!r.deleted);if(!actList.length){toast("Walang active records na ililipat.");return}const now=new Date().toISOString();actList.forEach(r=>{r.deleted=true;r.deletedAt=now;r.deletedBy=user.name;r.deleteReason="Reset All by Admin Head";(r.log=r.log||[]).push({at:now,acct:user.name,by:user.name,sec:"Delete (Admin Head)",ch:[{f:"Record Status",a:"Active",b:"Deleted (Archived)"}],why:"Reset All by Admin Head"});});
+
+
   save();
   const c=$("#rstc");
   if(c) c.value="";
-  toast("Lahat ng records ay matagumpay na nabura ✓");
+  toast("Lahat ng active records ay inilipat sa Deleted Archive ✓");
   render();
 }
 function rstPw(id){if(!adminOnly())return;delete AC[id];saveAc();toast("Password reset");render()}
@@ -339,8 +382,34 @@ const old=DC[k]||{},n={code:o.code.trim(),rev:o.rev.trim(),eff:o.eff},ch=diff(ol
 if(!ch.length){toast("No changes made");return}
 DC[k]=n;DCL.push({at:now,by:o.eby.trim(),doc:DOCS.find(d=>d[0]===k)[1],ch,why:o.why.trim()});try{localStorage.setItem("dat_dc",JSON.stringify({DC,DCL}))}catch(e){}if(window.MhcCloudSync&&typeof window.MhcCloudSync.push==="function")window.MhcCloudSync.push();toast("Saved and logged");render()}
 function viewH(){return`<div class="card"><h2>Document Control</h2><p class="mut">Controlled-document details for FSSC 22000 documented information. The code, revision number and effective date print in the header of each letter, and every change is logged below. Only the Document Control Officer and Admin Head can edit this.</p></div>`+DOCS.map(d=>{const c=DC[d[0]]||{},l=DCL.filter(x=>x.doc===d[1]).pop();return`<div class="card"><h2>${esc(d[1])}</h2><form data-f="DC" data-k="${d[0]}"><div class="grid"><div><label>Document Code *</label><input name="code" required value="${esc(c.code)}" placeholder="e.g. HR-F-012"></div><div><label>Revision No. *</label><input name="rev" required value="${esc(c.rev)}" placeholder="e.g. 01"></div><div><label>Effective Date *</label><input type="date" name="eff" required value="${esc(c.eff)}"></div><div><label>Updated by *</label><input name="eby" required></div><div class="full"><label>Reason / description of change *</label><input name="why" required placeholder="e.g. Initial issue"></div></div><div class="row"><span class="mut">${l?"Last updated by "+esc(l.by)+", "+fmt(l.at):"Not yet issued"}</span><button class="b">Save</button></div></form></div>`}).join("")+`<div class="card"><h2>Revision history</h2>${DCL.length?`<div class="tw"><table><tr><th>When</th><th>Document</th><th>Updated by</th><th>Changes (old &rarr; new)</th><th>Reason</th></tr>${DCL.slice().reverse().map(l=>`<tr><td>${fmt(l.at)}</td><td>${esc(l.doc)}</td><td>${esc(l.by)}</td><td>${l.ch.map(c=>`<b>${esc(c.f)}:</b> ${esc(c.a||"(blank)")} &rarr; ${esc(c.b||"(blank)")}`).join("<br>")}</td><td>${esc(l.why)}</td></tr>`).join("")}</table></div>`:'<p class="mut">No revisions recorded yet.</p>'}</div>`}
-function viewE(){return`<div class="card"><h2>Accounts &amp; Credentials</h2><p class="mut">Manage passwords and access levels. Passwords are kept strictly confidential. Each user can also change their own password anytime via the "🔑 Change Password" button in the upper right.</p><div class="tw"><table><tr><th>Account</th><th>Access Level</th><th>Status</th><th>Set new password</th></tr>${ACC.map(a=>`<tr><td><b>${esc(a.name)}</b><div class="mut">ID: <code>${esc(a.id)}</code></div></td><td>${a.role==="admin"?"Admin Head / HR (Full access)":a.role==="agency"?"Agency: own records only":a.role==="dco"?"Document control only":"Dept Head (file notices, status, dashboard)"}</td><td>${AC[a.id]?"<span class='tag ok'>Custom Password Active</span>":"<span class='tag'>Default Password Active</span>"}${AC[a.id]?` <button class="s" data-act="rstpw" data-id="${a.id}" style="margin-left:6px">Reset to Default</button>`:""}</td><td><input type="password" id="pw_${a.id}" placeholder="New password" style="width:140px"> <button class="s" data-act="setpw" data-id="${a.id}">Set</button></td></tr>`).join("")}</table></div></div>
-<div class="card"><h2>Delete records</h2><p class="mut">Admin Head only. Deleted records cannot be recovered, so use Export file on tabs A to D first. Tick records for "Delete selected", or delete any record individually using the Delete button.</p><div class="tw"><table><tr><th></th><th>Ref</th><th>Employee</th><th>Agency</th><th>Status</th><th>Action</th></tr>${D.map(r=>`<tr><td><input type="checkbox" class="dsel" value="${r.id}" style="width:auto"></td><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.agency)}</td><td>${esc(status(r))}</td><td class="act-cell">${delBtn(r)}</td></tr>`).join("")||'<tr><td colspan="6" class="mut">No records.</td></tr>'}</table></div><div class="grid" style="margin-top:10px"><div><label>Type RESET to confirm</label><input id="rstc" autocomplete="off"></div></div><div class="row"><span><button class="s" data-act="delsel">Delete selected</button> <button class="s" data-act="delall">Delete all records</button> <button class="s" data-act="rstall">Reset all passwords (except Admin Head)</button></span></div></div>`}
+function deletedArchiveCard(){
+  if(!isAdminHead())return"";
+  const delList=D.filter(r=>r&&r.deleted).slice().sort((a,b)=>String(b.deletedAt||"").localeCompare(String(a.deletedAt||"")));
+  return`<div class="card" style="border-color:rgba(180,35,24,.35)">
+    <div class="row" style="margin:0 0 6px"><h2 style="margin:0;color:var(--bad)">🗑️ Deleted Records Archive (Admin Head Only)</h2><span class="tag bad">${delList.length} deleted</span></div>
+    <p class="mut" style="margin-bottom:10px">Nakikita lamang ng <b>Admin Head</b>. Hindi na ito nakikita sa listahan ng HR, Dept Heads, Ops Manager, at Agencies, ngunit pwedeng i-restore anumang oras.</p>
+    <div class="tw"><table>
+      <tr><th>Ref</th><th>Employee</th><th>Agency / Dept</th><th>Incident</th><th>Last Status</th><th>Deleted By &amp; Date</th><th>Reason</th><th>Actions</th></tr>
+      ${delList.map(r=>`<tr>
+        <td><b>${esc(r.ref)}</b></td>
+        <td>${esc(nm(r))}</td>
+        <td>${esc(r.agency)}<div class="mut">${esc(r.dept)}</div></td>
+        <td>${fd(r.doi)}</td>
+        <td>${tag(r)}</td>
+        <td>${esc(r.deletedBy||"Admin Head")}<div class="mut">${fmt(r.deletedAt)}</div></td>
+        <td>${esc(r.deleteReason||"-")}</td>
+        <td class="act-cell">
+          <button type="button" class="s" style="color:var(--ok);border-color:var(--ok)" data-act="restore" data-id="${r.id}">♻️ Restore</button>
+          <button type="button" class="s" data-act="edit" data-k="H" data-id="${r.id}">📜 History</button>
+          <button type="button" class="s bad" data-act="permdel" data-id="${r.id}">❌ Purge</button>
+        </td>
+      </tr>`).join("")||'<tr><td colspan="8" class="mut">Walang naka-archive na deleted record.</td></tr>'}
+    </table></div>
+  </div>`;
+}
+function viewE(){const act=D.filter(r=>r&&!r.deleted);return`<div class="card"><h2>Accounts &amp; Credentials</h2><p class="mut">Manage passwords and access levels. Passwords are kept strictly confidential. Each user can also change their own password anytime via the "🔑 Change Password" button in the upper right.</p><div class="tw"><table><tr><th>Account</th><th>Access Level</th><th>Status</th><th>Set new password</th></tr>${ACC.map(a=>`<tr><td><b>${esc(a.name)}</b><div class="mut">ID: <code>${esc(a.id)}</code></div></td><td>${a.role==="admin"?"Admin Head / HR (Full access)":a.role==="agency"?"Agency: own records only":a.role==="dco"?"Document control only":"Dept Head (file notices, status, dashboard)"}</td><td>${AC[a.id]?"<span class='tag ok'>Custom Password Active</span>":"<span class='tag'>Default Password Active</span>"}${AC[a.id]?` <button class="s" data-act="rstpw" data-id="${a.id}" style="margin-left:6px">Reset to Default</button>`:""}</td><td><input type="password" id="pw_${a.id}" placeholder="New password" style="width:140px"> <button class="s" data-act="setpw" data-id="${a.id}">Set</button></td></tr>`).join("")}</table></div></div>`+
+(isAdminHead()?`<div class="card"><h2>Delete records (Admin Head Only)</h2><p class="mut">Admin Head lamang ang pwedeng mag-delete. Ang mga na-delete na records ay ililipat sa <b>Deleted Records Archive</b> sa ibaba para pwedeng balikan at i-restore kung kinakailangan.</p><div class="tw"><table><tr><th></th><th>Ref</th><th>Employee</th><th>Agency</th><th>Status</th><th>Action</th></tr>${act.map(r=>`<tr><td><input type="checkbox" class="dsel" value="${r.id}" style="width:auto"></td><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.agency)}</td><td>${esc(status(r))}</td><td class="act-cell">${delBtn(r)}</td></tr>`).join("")||'<tr><td colspan="6" class="mut">No active records.</td></tr>'}</table></div><div class="grid" style="margin-top:10px"><div><label>Type RESET to confirm</label><input id="rstc" autocomplete="off"></div></div><div class="row"><span><button class="s" data-act="delsel">Delete selected</button> <button class="s" data-act="delall">Delete all records</button> <button class="s" data-act="rstall">Reset all passwords (except Admin Head)</button></span></div></div>`+deletedArchiveCard():`<div class="card"><h2>Delete records &amp; Deleted Archive</h2><p class="mut">🔒 Ang pag-delete ng records at ang Deleted Records Archive ay nakalaan lamang para sa <b>Admin Head</b> account.</p></div>`)}
+
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let mem=null;
@@ -364,6 +433,8 @@ function getRecordTimestamp(r) {
   if (r.at) { const t = new Date(r.at).getTime(); if (!isNaN(t) && t > ts) ts = t; }
   if (r.rev && r.rev.at) { const t = new Date(r.rev.at).getTime(); if (!isNaN(t) && t > ts) ts = t; }
   if (r.fin && r.fin.at) { const t = new Date(r.fin.at).getTime(); if (!isNaN(t) && t > ts) ts = t; }
+  if (r.deletedAt) { const t = new Date(r.deletedAt).getTime(); if (!isNaN(t) && t > ts) ts = t; }
+  if (r.restoredAt) { const t = new Date(r.restoredAt).getTime(); if (!isNaN(t) && t > ts) ts = t; }
   if (Array.isArray(r.log) && r.log.length > 0) {
     const last = r.log[r.log.length - 1];
     if (last && last.at) { const t = new Date(last.at).getTime(); if (!isNaN(t) && t > ts) ts = t; }
@@ -465,7 +536,7 @@ window.applyDatData = function(cloudData) {
 const fmt=i=>i?new Date(i).toLocaleString("en-PH",{dateStyle:"medium",timeStyle:"short"}):"";
 const fd=d=>d?new Date(d+"T00:00").toLocaleDateString("en-PH",{dateStyle:"long"}):"";
 const nm=r=>r.sur+", "+r.first+(r.mi?" "+r.mi+".":"");
-const vis=()=>role==="agency"?D.filter(r=>r.agency===ag):D;
+const vis=()=>D.filter(r=>r&&!r.deleted&&(role!=="agency"||r.agency===ag));
 const lvl=r=>r.rev?r.rev.cat:"";
 const isMC=r=>r.rev&&(r.rev.cat==="Major"||r.rev.cat==="Critical");
 function due(r){if(!isMC(r))return null;const d=new Date(r.rev.at);d.setDate(d.getDate()+ +r.rev.days);return d}
@@ -590,10 +661,10 @@ ${c.map(r=>`<tr><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.fin.viol
 
 function viewD(){const st=["Pending agency review","DAR issued (minor)","Commitment letter issued","Showcause issued - awaiting explanation","Showcause - explanation overdue","Closed - DAR issued"];
 const v=vis().filter(r=>(!fStatus||status(r)===fStatus)&&(!fQ||(nm(r)+r.ref+r.agency).toLowerCase().includes(fQ.toLowerCase())));
-return`<div class="card"><h2>D. Status of Notice of Attention / DAR</h2><div class="grid"><div><label>Status</label><select id="fs"><option value="">All</option>${st.map(s=>`<option${s===fStatus?" selected":""}>${s}</option>`).join("")}</select></div><div><label>Search</label><input id="fq" value="${esc(fQ)}" placeholder="Name, ref, agency"></div></div><div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button type="button" class="s sm" onclick="resetDatFilters()">Reset Filters</button><button type="button" class="s sm" onclick="manualSyncRefresh()">🔄 Sync / Refresh Records</button>${role==="admin"?` <button type="button" class="s sm" onclick="delAll()" style="color:var(--bad);border-color:var(--bad)">🗑️ Reset All Records</button>`:""}</div>
+return`<div class="card"><h2>D. Status of Notice of Attention / DAR</h2><div class="grid"><div><label>Status</label><select id="fs"><option value="">All</option>${st.map(s=>`<option${s===fStatus?" selected":""}>${s}</option>`).join("")}</select></div><div><label>Search</label><input id="fq" value="${esc(fQ)}" placeholder="Name, ref, agency"></div></div><div style="margin-top:8px;display:flex;gap:8px;align-items:center"><button type="button" class="s sm" onclick="resetDatFilters()">Reset Filters</button><button type="button" class="s sm" onclick="manualSyncRefresh()">🔄 Sync / Refresh Records</button>${isAdminHead()?` <button type="button" class="s sm" onclick="delAll()" style="color:var(--bad);border-color:var(--bad)">🗑️ Reset All Records</button>`:""}</div>
 <div class="row"><span class="mut">${v.length} record(s)</span><button class="s" data-act="csv">Export file (CSV)</button></div>
 <div class="tw"><table><tr><th>Ref</th><th>Employee</th><th>Agency</th><th>Incident</th><th>Level</th><th>Explanation due</th><th>Status</th><th>Docs</th><th>Actions</th></tr>
-${v.map(r=>`<tr><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.agency)}</td><td>${fd(r.doi)}</td><td>${esc(lvl(r))||"-"}</td><td>${isMC(r)?due(r).toLocaleDateString("en-PH",{dateStyle:"medium"}):"-"}</td><td>${tag(r)}</td><td>${docBtns(r)}</td><td class="act-cell"><button type="button" class="s" data-act="edit" data-k="${r.fin?"C":r.rev?"B":"A"}" data-id="${r.id}">✏️ Edit</button>${r.log&&r.log.length?` <button type="button" class="s" data-act="edit" data-k="H" data-id="${r.id}">History (${r.log.length})</button>`:""} ${delBtn(r)}</td></tr>`).join("")}</table></div></div>`}
+${v.map(r=>`<tr><td>${esc(r.ref)}</td><td>${esc(nm(r))}</td><td>${esc(r.agency)}</td><td>${fd(r.doi)}</td><td>${esc(lvl(r))||"-"}</td><td>${isMC(r)?due(r).toLocaleDateString("en-PH",{dateStyle:"medium"}):"-"}</td><td>${tag(r)}</td><td>${docBtns(r)}</td><td class="act-cell"><button type="button" class="s" data-act="edit" data-k="${r.fin?"C":r.rev?"B":"A"}" data-id="${r.id}">✏️ Edit</button>${r.log&&r.log.length?` <button type="button" class="s" data-act="edit" data-k="H" data-id="${r.id}">History (${r.log.length})</button>`:""} ${delBtn(r)}</td></tr>`).join("")}</table></div></div>`+deletedArchiveCard()}
 
 
 
@@ -649,7 +720,7 @@ const ks={A:["noa"],B:["tracker","sc","dar","cl"],C:["tracker","dar"],D:["tracke
 const ds=rows.map(r=>r.doi).filter(Boolean).sort(),cov=ds.length?(ds[0]===ds[ds.length-1]?ymd(ds[0]):ymd(ds[0])+"-"+ymd(ds[ds.length-1])):ymd(new Date().toISOString().slice(0,10));
 saveFile(fname(DC[ks[0]]||{},ks[0]==="noa"?"Notice of Attention":"Disciplinary Action Tracker - "+{B:"Agency Review",C:"Major and Critical Review",D:"Status"}[tab],cov,".csv"),"\ufeff"+meta.concat([COLS.slice(0,n).concat(COLS.slice(21))],rows.map(r=>rowOf(r).slice(0,n).concat(rowOf(r).slice(21)))).map(a=>a.map(q).join(",")).join("\n"))}
 
-const delBtn=r=>role==="admin"?`<button type="button" class="s bad" data-act="delone" data-id="${r.id}" title="Delete ${esc(r.ref)}">🗑️ Delete</button>`:"";
+const delBtn=r=>isAdminHead()?`<button type="button" class="s bad" data-act="delone" data-id="${r.id}" title="Delete ${esc(r.ref)}">🗑️ Delete</button>`:"";
 const edBtns=(r,k)=>`<button type="button" class="s" data-act="edit" data-k="${k}" data-id="${r.id}">✏️ Edit</button>`+(r.log&&r.log.length?` <button type="button" class="s" data-act="edit" data-k="H" data-id="${r.id}">History (${r.log.length})</button>`:"")+(delBtn(r)?" "+delBtn(r):"");
 const selO=(l,v)=>l.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
 function diff(a,b,lab){return Object.keys(lab).filter(k=>String(a[k]||"")!==String(b[k]||"")).map(k=>({f:lab[k],a:a[k]||"",b:b[k]||""}))}
@@ -673,8 +744,8 @@ if(!ch.length&&!fileChanged){toast("No changes made");return}
 
 function openEdit(id,k){const r=D.find(x=>x.id===id);if(!r)return;let h="";
 const edNav=`<div class="ed-tabs"><button type="button" class="s${k==="A"?" on":""}" data-act="edit" data-k="A" data-id="${id}">📝 Notice Details (A)</button>${r.rev?`<button type="button" class="s${k==="B"?" on":""}" data-act="edit" data-k="B" data-id="${id}">📋 Agency Review (B)</button>`:""}${r.fin?`<button type="button" class="s${k==="C"?" on":""}" data-act="edit" data-k="C" data-id="${id}">⚖️ Major/Critical (C)</button>`:""}${(r.log&&r.log.length)?`<button type="button" class="s${k==="H"?" on":""}" data-act="edit" data-k="H" data-id="${id}">📜 History (${r.log.length})</button>`:""}</div>`;
-const foot=`<div class="grid" style="margin-top:10px"><div><label>Edited by *</label><input name="eby" required></div><div><label>Reason for change *</label><input name="why" required></div></div><div class="row">${role==="admin"?`<button type="button" class="s bad" data-act="delone" data-id="${id}">🗑️ Delete This Record</button>`:"<span></span>"}<span><button type="button" class="s" data-act="edclose" style="margin-right:6px">Cancel</button><button class="b">Save changes</button></span></div></form>`;
-if(k==="H"){h=edNav+`<h2>Edit history - ${esc(r.ref)}</h2>`+((r.log||[]).length?`<div class="tw"><table><tr><th>When</th><th>Edited by</th><th>Section</th><th>Changes (old &rarr; new)</th><th>Reason</th></tr>${r.log.slice().reverse().map(l=>`<tr><td>${fmt(l.at)}</td><td>${esc(l.by)}</td><td>${esc(l.sec)}</td><td>${l.ch.map(c=>`<b>${esc(c.f)}:</b> ${esc(c.a||"(blank)")} &rarr; ${esc(c.b||"(blank)")}`).join("<br>")}</td><td>${esc(l.why)}</td></tr>`).join("")}</table></div>`:'<p class="mut">No edits yet.</p>')+`<div class="row"><span class="mut">${r.rev?`Original review: ${esc(r.rev.by)}, ${fmt(r.rev.at)}`:`Reported by: ${esc(r.by)}, ${fmt(r.at)}`}</span><span>${role==="admin"?`<button type="button" class="s bad" data-act="delone" data-id="${id}" style="margin-right:6px">🗑️ Delete This Record</button>`:""}<button type="button" class="s" data-act="edclose">Close</button></span></div>`}
+const foot=`<div class="grid" style="margin-top:10px"><div><label>Edited by *</label><input name="eby" required></div><div><label>Reason for change *</label><input name="why" required></div></div><div class="row">${isAdminHead()&&!r.deleted?`<button type="button" class="s bad" data-act="delone" data-id="${id}">🗑️ Delete This Record</button>`:(isAdminHead()&&r.deleted?`<button type="button" class="s" style="color:var(--ok);border-color:var(--ok)" data-act="restore" data-id="${id}">♻️ Restore Record</button>`:"<span></span>")}<span><button type="button" class="s" data-act="edclose" style="margin-right:6px">Cancel</button><button class="b">Save changes</button></span></div></form>`;
+if(k==="H"){h=edNav+`<h2>Edit history - ${esc(r.ref)}</h2>`+((r.log||[]).length?`<div class="tw"><table><tr><th>When</th><th>Edited by</th><th>Section</th><th>Changes (old &rarr; new)</th><th>Reason</th></tr>${r.log.slice().reverse().map(l=>`<tr><td>${fmt(l.at)}</td><td>${esc(l.by)}</td><td>${esc(l.sec)}</td><td>${l.ch.map(c=>`<b>${esc(c.f)}:</b> ${esc(c.a||"(blank)")} &rarr; ${esc(c.b||"(blank)")}`).join("<br>")}</td><td>${esc(l.why)}</td></tr>`).join("")}</table></div>`:'<p class="mut">No edits yet.</p>')+`<div class="row"><span class="mut">${r.rev?`Original review: ${esc(r.rev.by)}, ${fmt(r.rev.at)}`:`Reported by: ${esc(r.by)}, ${fmt(r.at)}`}</span><span>${isAdminHead()&&!r.deleted?`<button type="button" class="s bad" data-act="delone" data-id="${id}" style="margin-right:6px">🗑️ Delete This Record</button>`:(isAdminHead()&&r.deleted?`<button type="button" class="s" style="color:var(--ok);border-color:var(--ok);margin-right:6px" data-act="restore" data-id="${id}">♻️ Restore Record</button>`:"")}<button type="button" class="s" data-act="edclose">Close</button></span></div>`}
 else if(k==="A"){const deptOpts=(DEPTS.includes(r.dept)?DEPTS:[r.dept,...DEPTS]).filter(Boolean);h=edNav+`<h2>Edit Notice of Attention - ${esc(r.ref)}</h2><form data-f="EA" data-id="${id}"><div class="grid"><div><label>Surname *</label><input name="sur" required value="${esc(r.sur)}"></div><div><label>First name *</label><input name="first" required value="${esc(r.first)}"></div><div><label>M.I. (optional)</label><input name="mi" maxlength="3" value="${esc(r.mi||"")}"></div><div><label>Agency / Company *</label><select name="agency"${role==="agency"?" disabled":""}>${agOpts(r.agency)}</select></div><div><label>Department *</label><select name="dept" required>${deptOpts.map(d=>`<option${d===r.dept?" selected":""}>${esc(d)}</option>`).join("")}</select></div><div><label>Reported by *</label><input name="by" required value="${esc(r.by)}"></div><div><label>Date of incident *</label><input type="date" name="doi" required value="${esc(r.doi)}"></div><div><label>Time of incident *</label><input type="time" name="toi" required value="${esc(r.toi)}"></div><div class="full"><label>Concern *</label><textarea name="concern" required>${esc(r.concern)}</textarea></div></div>`+foot}
 else if(k==="B"){const v=r.rev,m=v.cat==="Minor"?"":"display:none";h=edNav+`<h2>Edit review - ${esc(r.ref)} ${esc(nm(r))}</h2><form data-f="EB" data-id="${id}"><div class="grid"><div><label>Classification</label><select name="cat">${selO(["Minor","Major","Critical","Commitment"],v.cat)}</select></div><div><label>Offense / violation</label><input name="offense" required value="${esc(v.offense)}"></div><div><label>Explanation within (Major/Critical)</label><select name="days"><option value="1"${v.days==="1"?" selected":""}>1 day</option><option value="3"${v.days==="3"?" selected":""}>3 days</option><option value="5"${v.days==="5"?" selected":""}>5 days</option></select></div><div class="mn" style="${m}"><label>Offense no. (Minor)</label><select name="nth">${selO(NTH,v.nth||"1st")}</select></div><div class="mn full" style="${m}"><label>Action / Recommendation (Minor)</label><select name="act">${selO(MIN,v.act||MIN[0])}</select></div><div class="mn full" style="${m}"><label>When Repeated - Action / Recommendation (Minor)</label><select name="rep"><option value="">-</option>${selO(MIN,v.rep||"")}</select></div>${v.file?`<div class="full" style="padding:6px;background:var(--bg);border-radius:6px;margin:4px 0">Naka-attach na sulat: <b>${esc(v.file.name)}</b> <button type="button" class="s" onclick="viewAttachedFile('${id}')" style="margin-left:6px">Tingnan</button></div>`:""}<div class="full"><label>Palitan / Mag-upload ng Disciplinary Action Letter (PDF / Larawan / Scan)</label><input type="file" accept=".pdf,image/*,.doc,.docx" onchange="handleFileSelect(this, '${id}')"><div id="file_preview_${id}"></div></div></div>`+foot}
 else{const v=r.fin;h=edNav+`<h2>Edit Major/Critical review - ${esc(r.ref)} ${esc(nm(r))}</h2><form data-f="EC" data-id="${id}"><div class="grid"><div class="full"><label>Violation</label><input name="viol" required value="${esc(v.viol)}"></div><div class="full"><label>Employee explanation</label><textarea name="expl" required>${esc(v.expl)}</textarea></div><div><label>Date explanation received</label><input type="date" name="edate" value="${esc(v.edate)}"></div><div><label>Offense no.</label><select name="nth">${selO(NTH.slice(0,3),v.nth)}</select></div><div class="full"><label>Action / Recommendation</label><select name="rec">${selO(MAJ,v.rec)}</select></div><div class="full"><label>When Repeated - Action / Recommendation</label><select name="rep"><option value="">-</option>${selO(MAJ,v.rep||"")}</select></div><div class="full"><label>Remarks</label><input name="recd" value="${esc(v.recd)}"></div></div>`+foot}
@@ -707,6 +778,8 @@ else if(a==="edclose")$("#edwrap").style.display="none";
 else if(a==="setpw")setPw(b.dataset.id);
 else if(a==="logout")logout();
 else if(a==="delone")delOne(b.dataset.id);
+else if(a==="restore")restoreOne(b.dataset.id);
+else if(a==="permdel")permDel(b.dataset.id);
 else if(a==="delsel")delSel();
 else if(a==="delall")delAll();
 else if(a==="rstpw")rstPw(b.dataset.id);
