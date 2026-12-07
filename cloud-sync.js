@@ -20,6 +20,7 @@
   const STORAGE_KEY_DEL = 'dat_del';
   
   const RENDER_SYNC_ENDPOINT = '/api/sync';
+  const IS_STATIC_HOST = /\.workers\.dev$|\.pages\.dev$/i.test(location.hostname);
   const SUPABASE_URL = 'https://svquyjpguhrmhzbgynsw.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_J6udCVSr_aA2_LYp5QcSGQ_hMFu_wMA';
   const SUPABASE_ROOM = 'disciplinary_tracker';
@@ -252,14 +253,16 @@
       }
 
       // 2. Push to local Node / Render backend (if reachable)
-      try {
-        const res = await fetch(RENDER_SYNC_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data)
-        });
-        if (res.ok) renderOk = true;
-      } catch (_) {}
+      if (!IS_STATIC_HOST) {
+        try {
+          const res = await fetch(RENDER_SYNC_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+          });
+          if (res.ok) renderOk = true;
+        } catch (_) {}
+      }
 
       if (supaOk || renderOk) {
         lastSyncedHash = currentHash;
@@ -303,7 +306,7 @@
     }
 
     // 2. If Supabase has no data yet, try local/Render backend
-    if (!cloudData) {
+    if (!cloudData && !IS_STATIC_HOST) {
       try {
         const res = await fetch(RENDER_SYNC_ENDPOINT);
         if (res.ok) {
