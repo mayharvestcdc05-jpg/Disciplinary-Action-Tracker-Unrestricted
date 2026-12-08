@@ -20,11 +20,11 @@
   const STORAGE_KEY_DEL = 'dat_del';
   
   const RENDER_SYNC_ENDPOINT = '/api/sync';
-  const IS_STATIC_HOST = /\.workers\.dev$|\.pages\.dev$/i.test(location.hostname);
-  const SUPABASE_URL = 'https://svquyjpguhrmhzbgynsw.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_J6udCVSr_aA2_LYp5QcSGQ_hMFu_wMA';
+  const IS_STATIC_HOST = /\.workers\.dev$|\.pages\.dev$|\.onrender\.com$/i.test(location.hostname);
+  const SUPABASE_URL = 'https://lcysyhklmwqgvnmxvfnn.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_ZH4P5PJw2bIt4ilD5uup6w_S6WBMjmM';
   const SUPABASE_ROOM = 'disciplinary_tracker';
-  const SYNC_INTERVAL_MS = 12000;
+  const SYNC_INTERVAL_MS = 60000;
   const DEBOUNCE_MS = 400;
 
   let supabaseClient = null;
@@ -34,6 +34,7 @@
   let pendingPush = false;
   let realtimeChannel = null;
   let lastSyncedHash = '';
+  let lastServerUpdatedAt = '';
 
   // 32-bit FNV-1a fast string hash
   function fastHash(str) {
@@ -134,20 +135,27 @@
           'broadcast',
           { event: 'dat_update' },
           (payload) => {
-            if (payload && payload.payload && payload.payload.data) {
-              const incomingHash = payload.payload.hash || getHash(payload.payload.data);
+            const p = payload && payload.payload;
+            if (!p) return;
+            if (p.data) {
+              const incomingHash = p.hash || getHash(p.data);
               if (incomingHash !== lastSyncedHash) {
                 console.log('[MHC DAT] Instant peer broadcast received.');
-                applyIncomingCloudData(payload.payload.data, 'Realtime Broadcast');
+                if (p.updated_at) lastServerUpdatedAt = p.updated_at;
+                applyIncomingCloudData(p.data, 'Realtime Broadcast');
               }
+            } else if ((p.hash && p.hash !== lastSyncedHash) || (p.updated_at && p.updated_at !== lastServerUpdatedAt)) {
+              console.log('[MHC DAT] Peer update ping received, fetching latest.');
+              pullDataFromClouds(true);
             }
           }
         )
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'party_sync' },
+          { event: '*', schema: 'public', table: 'party_sync', filter: 'room=eq.' + SUPABASE_ROOM },
           (payload) => {
             if (payload && payload.new && payload.new.room === SUPABASE_ROOM && payload.new.data) {
+              if (payload.new.updated_at) lastServerUpdatedAt = payload.new.updated_at;
               const cloudData = payload.new.data;
               const incomingHash = getHash(cloudData);
               if (incomingHash !== lastSyncedHash) {
@@ -232,14 +240,15 @@
           });
           if (!error) {
             supaOk = true;
-            // Broadcast immediately to all connected browsers
+            lastServerUpdatedAt = data.lastUpdated;
+            // Send lightweight ping (not the full 1.4MB payload) to trigger peer pull if needed
             if (realtimeChannel) {
               realtimeChannel.send({
                 type: 'broadcast',
                 event: 'dat_update',
                 payload: {
                   hash: currentHash,
-                  data: data,
+                  updated_at: data.lastUpdated,
                   from: (window.user ? window.user.id : 'unknown')
                 }
               }).catch(() => {});
@@ -281,8 +290,8 @@
     }
   }
 
-  // Pull data from Supabase first, fallback to Node backend
-  async function pullDataFromClouds() {
+  // Pull data from Supabase first (check ~50-byte updated_at before downloading full JSON), fallback to Node backend
+  async function pullDataFromClouds(forceFull) {
     if (isSyncing || isApplyingCloudData) return;
     let cloudData = null;
     let source = '';
@@ -290,6 +299,18 @@
     // 1. Try Supabase
     if (supabaseClient) {
       try {
+        if (!forceFull && lastServerUpdatedAt) {
+          const { data: meta, error: metaErr } = await supabaseClient
+            .from('party_sync')
+            .select('updated_at')
+            .eq('room', SUPABASE_ROOM)
+            .maybeSingle();
+          if (!metaErr && meta && meta.updated_at && meta.updated_at === lastServerUpdatedAt) {
+            setCloudStatus(true, 'Supabase Cloud Connected');
+            return;
+          }
+        }
+
         const { data, error } = await supabaseClient
           .from('party_sync')
           .select('data, updated_at')
@@ -297,6 +318,7 @@
           .maybeSingle();
 
         if (!error && data && data.data) {
+          if (data.updated_at) lastServerUpdatedAt = data.updated_at;
           cloudData = data.data;
           source = 'Supabase';
         }
@@ -383,25 +405,25 @@
   function loadSupabaseScript() {
     if (window.supabase) {
       initSupabase();
-      pullDataFromClouds();
+      pullDataFromClouds(true);
       return;
     }
     const script = document.createElement('script');
     script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
     script.onload = () => {
       initSupabase();
-      pullDataFromClouds();
+      pullDataFromClouds(true);
     };
     script.onerror = () => {
       console.warn('[MHC DAT] Could not load Supabase CDN, falling back to local storage.');
-      pullDataFromClouds();
+      pullDataFromClouds(true);
     };
     document.head.appendChild(script);
   }
 
   window.MhcCloudSync = {
     push: schedulePushSync,
-    pull: pullDataFromClouds,
+    pull: function () { return pullDataFromClouds(true); },
     forceSync: function () {
       if (syncTimeout) clearTimeout(syncTimeout);
       return pushDataToClouds(true);
@@ -415,16 +437,18 @@
     window.addEventListener('DOMContentLoaded', loadSupabaseScript);
   }
 
-  // Watchdog periodic polling
-  setInterval(pullDataFromClouds, SYNC_INTERVAL_MS);
+  // Watchdog periodic polling (visible tab only; lightweight ~50B updated_at check)
+  setInterval(() => {
+    if (!document.hidden) pullDataFromClouds(false);
+  }, SYNC_INTERVAL_MS);
 
-  // Immediate pull on tab visibility change or window focus
+  // Lightweight check on tab visibility change or window focus
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      pullDataFromClouds();
+      pullDataFromClouds(false);
     }
   });
   window.addEventListener('focus', () => {
-    pullDataFromClouds();
+    pullDataFromClouds(false);
   });
 })();
