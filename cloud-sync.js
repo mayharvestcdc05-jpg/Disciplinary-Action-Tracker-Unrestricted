@@ -69,6 +69,7 @@
           r.by || '',
           r.at || '',
           r.createdBy || '',
+          r.createdById || '',
           r.deleted ? '1' : '0',
           r.deletedAt || '',
           r.deletedBy || '',
