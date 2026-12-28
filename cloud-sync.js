@@ -18,6 +18,7 @@
   const STORAGE_KEY_ACCOUNTS = 'dat_ac';
   const STORAGE_KEY_DOC = 'dat_dc';
   const STORAGE_KEY_DEL = 'dat_del';
+  const STORAGE_KEY_VC = 'dat_vc';
   
   const RENDER_SYNC_ENDPOINT = '/api/sync';
   const IS_STATIC_HOST = /\.workers\.dev$|\.pages\.dev$|\.onrender\.com$/i.test(location.hostname);
@@ -106,8 +107,11 @@
         ? data.docControl.DCL.map(d => (d.at || '') + (d.by || '') + (d.doc || '')).join('|') + '_' + JSON.stringify(data.docControl.DC || {})
         : '';
       const delTokens = Array.isArray(data.deletedIds) ? data.deletedIds.slice().sort().join('|') : '';
+      const vcTokens = Array.isArray(data.violationTypes)
+        ? data.violationTypes.map(v => [v.id || '', v.name || '', v.flow || '', v.tagalog || '', Array.isArray(v.offenses) ? v.offenses.join(',') : '', v.updatedAt || ''].join('^')).join('|')
+        : '';
 
-      return fastHash(rTokens + '###' + accTokens + '###' + dcTokens + '###' + delTokens);
+      return fastHash(rTokens + '###' + accTokens + '###' + dcTokens + '###' + delTokens + '###' + vcTokens);
     } catch (_) {
       return '';
     }
@@ -181,7 +185,7 @@
   localStorage.setItem = function (key, value) {
     origSetItem(key, value);
     if (isApplyingCloudData) return;
-    if (key === STORAGE_KEY_RECORDS || key === STORAGE_KEY_ACCOUNTS || key === STORAGE_KEY_DOC || key === STORAGE_KEY_DEL) {
+    if (key === STORAGE_KEY_RECORDS || key === STORAGE_KEY_ACCOUNTS || key === STORAGE_KEY_DOC || key === STORAGE_KEY_DEL || key === STORAGE_KEY_VC) {
       schedulePushSync();
     }
   };
@@ -197,17 +201,19 @@
       d.lastUpdated = new Date().toISOString();
       return d;
     }
-    let records = [], accounts = {}, docControl = {}, deletedIds = [];
+    let records = [], accounts = {}, docControl = {}, deletedIds = [], violationTypes = [];
     try { records = JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || '[]'); } catch(_) {}
     try { accounts = JSON.parse(localStorage.getItem(STORAGE_KEY_ACCOUNTS) || '{}'); } catch(_) {}
     try { docControl = JSON.parse(localStorage.getItem(STORAGE_KEY_DOC) || '{}'); } catch(_) {}
     try { deletedIds = JSON.parse(localStorage.getItem(STORAGE_KEY_DEL) || '[]'); } catch(_) {}
+    try { violationTypes = JSON.parse(localStorage.getItem(STORAGE_KEY_VC) || '[]'); } catch(_) {}
 
     return {
       records: records,
       accounts: accounts,
       docControl: docControl,
       deletedIds: Array.isArray(deletedIds) ? deletedIds : [],
+      violationTypes: Array.isArray(violationTypes) ? violationTypes : [],
       lastUpdated: new Date().toISOString()
     };
   }
@@ -373,6 +379,9 @@
         }
         if (Array.isArray(cloudData.deletedIds)) {
           origSetItem(STORAGE_KEY_DEL, JSON.stringify(cloudData.deletedIds));
+        }
+        if (Array.isArray(cloudData.violationTypes)) {
+          origSetItem(STORAGE_KEY_VC, JSON.stringify(cloudData.violationTypes));
         }
         if (typeof window.render === 'function') {
           window.render();
