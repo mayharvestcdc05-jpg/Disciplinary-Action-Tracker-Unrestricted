@@ -591,14 +591,14 @@ function status(r){if(!r.rev)return"Pending agency review";const c=r.rev.cat;if(
 function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",2800)}
 const NTH=["1st","2nd","3rd","4th","5th"];
 const nthOpts=n=>NTH.slice(0,n).map(x=>`<option>${x}</option>`).join("");
-const LEGACY_MIN=["1st Written Reprimand and Verbal Counselling","2nd Written Reprimand","3rd Written Reprimand and 3 days suspension","4th Written Reprimand and 6 days suspension","5th For Transfer"];
-const MIN=["1st Written Reprimand with Counselling","2nd Written Reprimand and 3 days suspension without pay","3rd Written Reprimand and 6 days suspension without pay","Dismissal"];
+const LEGACY_MIN=["1st Written Reprimand and Verbal Counselling","2nd Written Reprimand","3rd Written Reprimand and 3 days suspension","4th Written Reprimand and 6 days suspension","5th For Transfer","1st Written Reprimand with Counselling","2nd Written Reprimand and 3 days suspension without pay","3rd Written Reprimand and 6 days suspension without pay","Dismissal"];
+const MIN=["1st Offense - 1st Written Reprimand with Counselling","2nd Offense - 2nd Written Reprimand and 3 days suspension without pay","3rd Offense - 3rd Written Reprimand and 6 days suspension without pay","4th Offense - Dismissal"];
 const MAJ=["1st Written Reprimand and Verbal Counselling","1st Written Reprimand and 3 days suspension","1st Written Reprimand and preventive suspension","2nd Written Reprimand and 3 days suspension","2nd Written Reprimand and 6 days suspension","2nd For Transfer","3rd Written Reprimand and 3 days suspension","3rd Written Reprimand and 6 days suspension","3rd For Transfer"];
 const ABS=[
-  "1st Written Reprimand with Counselling",
-  "2nd Written Reprimand and 3 days suspension without pay",
-  "3rd Written Reprimand and 6 days suspension without pay",
-  "Dismissal"
+  "1st Offense - 1st Written Reprimand with Counselling",
+  "2nd Offense - 2nd Written Reprimand and 3 days suspension without pay",
+  "3rd Offense - 3rd Written Reprimand and 6 days suspension without pay",
+  "4th Offense - Dismissal"
 ];
 const OTHER_OPT="__OTHER__";
 const ABS_GUIDE=`<div class="mut" style="padding:7px 10px;background:var(--bg);border:1px solid var(--bd);border-radius:6px;font-size:12px"><b>Absenteeism Condition:</b> 1st Offense &ndash; 1st Written Reprimand with Counselling &middot; 2nd Offense &ndash; 2nd Written Reprimand and 3 days suspension without pay &middot; 3rd Offense &ndash; 3rd Written Reprimand and 6 days suspension without pay &middot; 4th Offense &ndash; Dismissal (or select <b>Other (Specify)</b>)</div>`;
@@ -846,7 +846,7 @@ const fmt=i=>i?new Date(i).toLocaleString(L,{dateStyle:"medium",timeStyle:"short
 const CF={Minor:"Magaan",Major:"Mabigat",Critical:"Kritikal",Absenteeism:"Pagliban sa Trabaho (Absenteeism)"};
 const sg=(L,c4)=>`<div class="sgs${c4?" g4":""}">${L.map(l=>`<div><div class="rl">${l[0]}</div><div class="sl"></div><div>${l[1]}</div><div class="pt">Petsa/Oras: <span class="pl"></span></div></div>`).join("")}</div>`;
 const PRESET_TR=new Set([...NTH,...LEGACY_MIN,...MIN,...MAJ,...ABS]);
-const tr=s=>{const v=String(s||"");if(!v)return"";if(v==="Dismissal")return"Pagkatanggal sa trabaho (Dismissal)";if(!PRESET_TR.has(v))return v;return v.replace("Written Reprimand","Nakasulat na Babala").replace("Verbal Counselling","Berbal na Pagpapayo").replace("with Counselling","na may Pagpapayo").replace("preventive suspension","preventive na suspensyon").replace(/(\d+) days suspension without pay/i,"suspensyon na $1 araw nang walang bayad").replace(/(\d+) days suspension/i,"suspensyon na $1 araw").replace("For Transfer","Para sa Paglilipat").replace(" and "," at ").replace("1st","Una").replace("2nd","Ikalawa").replace("3rd","Ikatlo").replace("4th","Ikaapat").replace("5th","Ikalima").toLowerCase().replace(/^./,c=>c.toUpperCase());};
+const tr=s=>{const v=String(s||"");if(!v)return"";if(v==="Dismissal")return"Pagkatanggal sa trabaho (Dismissal)";if(v==="4th Offense - Dismissal")return"Ikaapat na paglabag - Pagkatanggal sa trabaho (Dismissal)";if(!PRESET_TR.has(v))return v;return v.replace("1st Offense","Unang Paglabag").replace("2nd Offense","Ikalawang Paglabag").replace("3rd Offense","Ikatlong Paglabag").replace("4th Offense","Ikaapat na Paglabag").replace("Written Reprimand","Nakasulat na Babala").replace("Verbal Counselling","Berbal na Pagpapayo").replace("with Counselling","na may Pagpapayo").replace("preventive suspension","preventive na suspensyon").replace(/(\d+) days suspension without pay/i,"suspensyon na $1 araw nang walang bayad").replace(/(\d+) days suspension/i,"suspensyon na $1 araw").replace("For Transfer","Para sa Paglilipat").replace(/\bDismissal\b/i,"Pagkatanggal sa trabaho (Dismissal)").replace(" and "," at ").replace("1st","Una").replace("2nd","Ikalawa").replace("3rd","Ikatlo").replace("4th","Ikaapat").replace("5th","Ikalima").toLowerCase().replace(/^./,c=>c.toUpperCase());};
 const dcx=DC[t]||{},ctl=`<table><tr><td><b>Document Code:</b> ${esc(dcx.code||"-")}</td><td><b>Rev. No.:</b> ${esc(dcx.rev||"-")}</td><td><b>Effective Date:</b> ${dcx.eff?fd(dcx.eff):"-"}</td></tr></table>`;
 const head=(ti,sub)=>ctl+`<h3>${co}</h3><div class="sub">${ti}<br>${sub||""}</div>`;
 const who=`<p>Ang mga sumusunod na gawain/kapabayaan ay paglabag sa alituntunin ng kompanya at napagkasunduan ng nakatataas na bigyan ng karampatang aksyon bilang pagdidisiplina sa empleyadong sangkot:</p><table><tr><th>Empleyado</th><td>${esc(nm(r))}</td></tr><tr><th>Ahensya / departamento</th><td>${co} / ${esc(r.dept)}</td></tr><tr><th>Petsa at oras ng insidente</th><td>${fd(r.doi)}, ${esc(r.toi)}</td></tr>`;
