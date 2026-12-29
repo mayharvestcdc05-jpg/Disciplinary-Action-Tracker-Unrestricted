@@ -379,16 +379,25 @@ return`${scopeNote()}<div class="grid" style="margin-bottom:12px">${k("Total not
 <div class="card"><h2>Notices per agency</h2>${rows.map(x=>`<div style="display:flex;align-items:center;gap:8px;margin:5px 0"><span style="width:200px">${esc(x[0])}</span><div style="flex:1;background:var(--bg);border-radius:4px"><div style="width:${x[1].t/mx*100}%;background:var(--ac);height:14px;border-radius:4px"></div></div><b>${x[1].t}</b></div>`).join("")}</div>
 <div class="card"><h2>By department</h2><div class="grid" style="margin-bottom:8px"><div><label>Agency</label><select id="dag"${role==="agency"?" disabled":""}><option value="">All agencies</option>${AG.map(a=>`<option${a===sel?" selected":""}>${a}</option>`).join("")}</select></div></div><div class="tw"><table>${th.replace("#","Department")}${dc.map(x=>tr(x[0],x[1])).join("")||'<tr><td colspan="12" class="mut">No records.</td></tr>'}</table></div></div>`}
 let DC={},DCL=[];try{const x=JSON.parse(localStorage.getItem("dat_dc")||"{}");DC=x.DC||{};DCL=x.DCL||[]}catch(e){}
-const dcLine=k=>{const c=DC[k]||{};return`<p class="mut" style="margin:-4px 0 10px">Document Code: <b>${esc(c.code||"-")}</b> &middot; Rev. No.: <b>${esc(c.rev||"-")}</b> &middot; Effective Date: <b>${c.eff?fd(c.eff):"-"}</b></p>`};
+function getDC(k){
+  const own=(DC&&DC[k])||{};
+  const trk=(DC&&DC.tracker)||{};
+  const code=String(own.code||"").trim()||String(trk.code||"").trim();
+  const rev=String(own.rev||"").trim()||String(trk.rev||"").trim();
+  const eff=String(own.eff||"").trim()||String(trk.eff||"").trim();
+  const hasOwn=!!(String(own.code||"").trim()||String(own.rev||"").trim()||String(own.eff||"").trim());
+  return {code,rev,eff,inherited:k!=="tracker"&&!hasOwn&&!!(code||rev||eff)};
+}
+const dcLine=k=>{const c=getDC(k);return`<p class="mut" style="margin:-4px 0 10px">Document Code: <b>${esc(c.code||"-")}</b> &middot; Rev. No.: <b>${esc(c.rev||"-")}</b> &middot; Effective Date: <b>${c.eff?fd(c.eff):"-"}</b></p>`};
 const fname=(c,title,cov,ext)=>[c.code||"NOCODE",title,cov].join("_").replace(/[^\w .\-]+/g,"").trim()+ext;
 const ymd=d=>String(d||"").replace(/-/g,"");
-function hdr(){const c=DC.tracker||{};$("#hdc").innerHTML="Doc. Code: <b>"+esc(c.code||"-")+"</b> &middot; Rev. No.: <b>"+esc(c.rev||"-")+"</b> &middot; Effectivity: <b>"+(c.eff?fd(c.eff):"-")+"</b>"}
+function hdr(){const c=getDC("tracker");$("#hdc").innerHTML="Doc. Code: <b>"+esc(c.code||"-")+"</b> &middot; Rev. No.: <b>"+esc(c.rev||"-")+"</b> &middot; Effectivity: <b>"+(c.eff?fd(c.eff):"-")+"</b>"}
 const DOCS=[["tracker","Disciplinary Action Tracker"],["noa","Notice of Attention (Application Form)"],["sc","Notice to Explain / Show Cause Letter"],["dar","Disciplinary Action Report (DAR)"],["cl","Commitment Letter"]];
 function saveDC(k,o,now){if(!user){return}
 const old=DC[k]||{},n={code:o.code.trim(),rev:o.rev.trim(),eff:o.eff},ch=diff(old,n,{code:"Document Code",rev:"Revision No.",eff:"Effective Date"});
 if(!ch.length){toast("No changes made");return}
-DC[k]=n;DCL.push({at:now,by:o.eby.trim(),doc:DOCS.find(d=>d[0]===k)[1],ch,why:o.why.trim()});try{localStorage.setItem("dat_dc",JSON.stringify({DC,DCL}))}catch(e){}if(window.MhcCloudSync&&typeof window.MhcCloudSync.push==="function")window.MhcCloudSync.push();toast("Saved and logged");render()}
-function viewH(){return`<div class="card"><h2>Document Control</h2><p class="mut">Controlled-document details for FSSC 22000 documented information. The code, revision number and effective date print in the header of each letter, and every change is logged below. Only the Document Control Officer and Admin Head can edit this.</p></div>`+DOCS.map(d=>{const c=DC[d[0]]||{},l=DCL.filter(x=>x.doc===d[1]).pop();return`<div class="card"><h2>${esc(d[1])}</h2><form data-f="DC" data-k="${d[0]}"><div class="grid"><div><label>Document Code *</label><input name="code" required value="${esc(c.code)}" placeholder="e.g. HR-F-012"></div><div><label>Revision No. *</label><input name="rev" required value="${esc(c.rev)}" placeholder="e.g. 01"></div><div><label>Effective Date *</label><input type="date" name="eff" required value="${esc(c.eff)}"></div><div><label>Updated by *</label><input name="eby" required></div><div class="full"><label>Reason / description of change *</label><input name="why" required placeholder="e.g. Initial issue"></div></div><div class="row"><span class="mut">${l?"Last updated by "+esc(l.by)+", "+fmt(l.at):"Not yet issued"}</span><button class="b">Save</button></div></form></div>`}).join("")+`<div class="card"><h2>Revision history</h2>${DCL.length?`<div class="tw"><table><tr><th>When</th><th>Document</th><th>Updated by</th><th>Changes (old &rarr; new)</th><th>Reason</th></tr>${DCL.slice().reverse().map(l=>`<tr><td>${fmt(l.at)}</td><td>${esc(l.doc)}</td><td>${esc(l.by)}</td><td>${l.ch.map(c=>`<b>${esc(c.f)}:</b> ${esc(c.a||"(blank)")} &rarr; ${esc(c.b||"(blank)")}`).join("<br>")}</td><td>${esc(l.why)}</td></tr>`).join("")}</table></div>`:'<p class="mut">No revisions recorded yet.</p>'}</div>`}
+DC[k]=n;DCL.push({at:now,by:o.eby.trim(),doc:DOCS.find(d=>d[0]===k)[1],ch,why:o.why.trim()});try{localStorage.setItem("dat_dc",JSON.stringify({DC,DCL}))}catch(e){}if(window.MhcCloudSync&&typeof window.MhcCloudSync.forceSync==="function"){window.MhcCloudSync.forceSync();}else if(window.MhcCloudSync&&typeof window.MhcCloudSync.push==="function"){window.MhcCloudSync.push();}toast("Saved and logged");render()}
+function viewH(){return`<div class="card"><h2>Document Control</h2><p class="mut">Controlled-document details for FSSC 22000 documented information. The <b>Disciplinary Action Tracker</b> details automatically apply as the default Document Code, Revision No., and Effective Date for all generated letters and downloadable reports unless an individual document form sets its own override. Every change is logged below. Only the Document Control Officer and Admin Head can edit this.</p></div>`+DOCS.map(d=>{const c=DC[d[0]]||{},l=DCL.filter(x=>x.doc===d[1]).pop(),effDC=getDC(d[0]),metaTxt=l?"Last updated by "+esc(l.by)+", "+fmt(l.at):(d[0]!=="tracker"&&effDC.inherited?"Using Tracker default: "+esc(effDC.code||"-")+" &middot; Rev. "+esc(effDC.rev||"-")+" &middot; "+(effDC.eff?fd(effDC.eff):"-")+" (fill above to override)":"Not yet issued");return`<div class="card"><h2>${esc(d[1])}</h2><form data-f="DC" data-k="${d[0]}"><div class="grid"><div><label>Document Code *</label><input name="code" required value="${esc(c.code)}" placeholder="e.g. HR-F-012"></div><div><label>Revision No. *</label><input name="rev" required value="${esc(c.rev)}" placeholder="e.g. 01"></div><div><label>Effective Date *</label><input type="date" name="eff" required value="${esc(c.eff)}"></div><div><label>Updated by *</label><input name="eby" required></div><div class="full"><label>Reason / description of change *</label><input name="why" required placeholder="e.g. Initial issue"></div></div><div class="row"><span class="mut">${metaTxt}</span><button class="b">Save</button></div></form></div>`}).join("")+`<div class="card"><h2>Revision history</h2>${DCL.length?`<div class="tw"><table><tr><th>When</th><th>Document</th><th>Updated by</th><th>Changes (old &rarr; new)</th><th>Reason</th></tr>${DCL.slice().reverse().map(l=>`<tr><td>${fmt(l.at)}</td><td>${esc(l.doc)}</td><td>${esc(l.by)}</td><td>${l.ch.map(c=>`<b>${esc(c.f)}:</b> ${esc(c.a||"(blank)")} &rarr; ${esc(c.b||"(blank)")}`).join("<br>")}</td><td>${esc(l.why)}</td></tr>`).join("")}</table></div>`:'<p class="mut">No revisions recorded yet.</p>'}</div>`}
 function deletedArchiveCard(){
   if(!isAdminHead())return"";
   const delList=D.filter(r=>r&&r.deleted).slice().sort((a,b)=>String(b.deletedAt||"").localeCompare(String(a.deletedAt||"")));
@@ -543,6 +552,7 @@ window.applyDatData = function(cloudData) {
       });
     }
     try { localStorage.setItem("dat_dc", JSON.stringify({DC, DCL})); } catch(e) {}
+    if (typeof hdr === "function") hdr();
   }
 
   if (Array.isArray(cloudData.violationTypes)) {
@@ -937,13 +947,28 @@ window.render = render;
 const COLS=["Ref","Surname","First name","MI","Agency","Department","Incident date","Incident time","Concern","Reported by","Reported at","Level","Offense","Showcause days","Reviewed by","Reviewed at","Employee explanation","Recommendation","Decided by","Status","When repeated","Created by (account)","Last edited by (account)","Last edited at"];
 const lastEd=r=>(r.log&&r.log.length)?r.log[r.log.length-1]:{};
 const rowOf=r=>[r.ref,r.sur,r.first,r.mi,r.agency,r.dept,r.doi,r.toi,r.concern,r.by,r.at,lvl(r),r.rev&&r.rev.offense,isMC(r)?r.rev.days:"",r.rev&&r.rev.by,r.rev&&r.rev.at,r.fin&&r.fin.expl,r.fin?(r.fin.nth+" offense: "+r.fin.rec+(r.fin.recd?" ("+r.fin.recd+")":"")):(r.rev&&r.rev.act?r.rev.nth+" offense: "+r.rev.act:""),r.fin&&r.fin.by,status(r),(r.fin?r.fin.rep:r.rev&&r.rev.rep)||"",r.createdBy||"",lastEd(r).acct||"",lastEd(r).at||""];
-async function saveFile(fn,data){try{if(window.claude){const d=await claude.use("downloads");if(d){await d.save({filename:fn,data});return}}}catch(e){}
+async function saveFile(fn,data){
+  try{if(window.claude){const d=await claude.use("downloads");if(d){await d.save({filename:fn,data});return}}}catch(e){}
+  try{
+    const mime=/\.csv$/i.test(fn)?"text/csv;charset=utf-8":/\.html?$/i.test(fn)?"text/html;charset=utf-8":"text/plain;charset=utf-8";
+    const blob=new Blob([data],{type:mime});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;
+    a.download=fn;
+    a.style.display="none";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(()=>{document.body.removeChild(a);URL.revokeObjectURL(url);},1000);
+    toast("Downloaded: "+fn);
+    return;
+  }catch(e){}
 try{await navigator.clipboard.writeText(data);toast("Download unavailable here - copied to clipboard")}catch(e){toast("Export unavailable in this view")}}
 function exportCSV(){const n={A:12,B:18,C:21,D:21}[tab];let rows=vis();if(tab==="B")rows=rows.filter(r=>r.rev);if(tab==="C")rows=rows.filter(isMC);
 const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
-const ks={A:["noa"],B:["tracker","sc","dar","cl"],C:["tracker","dar"],D:["tracker","noa"]}[tab],meta=[["Document","Document Code","Revision No.","Effective Date"]].concat(ks.map(k=>{const c=DC[k]||{};return[DOCS.find(d=>d[0]===k)[1],c.code||"",c.rev||"",c.eff||""]})).concat([[]]);
+const ks={A:["noa"],B:["tracker","sc","dar","cl"],C:["tracker","dar"],D:["tracker","noa"]}[tab],meta=[["Document","Document Code","Revision No.","Effective Date"]].concat(ks.map(k=>{const c=getDC(k);return[DOCS.find(d=>d[0]===k)[1],c.code||"",c.rev||"",c.eff?fd(c.eff):""]})).concat([[]]);
 const ds=rows.map(r=>r.doi).filter(Boolean).sort(),cov=ds.length?(ds[0]===ds[ds.length-1]?ymd(ds[0]):ymd(ds[0])+"-"+ymd(ds[ds.length-1])):ymd(new Date().toISOString().slice(0,10));
-saveFile(fname(DC[ks[0]]||{},ks[0]==="noa"?"Notice of Attention":"Disciplinary Action Tracker - "+{B:"Agency Review",C:"Major and Critical Review",D:"Status"}[tab],cov,".csv"),"\ufeff"+meta.concat([COLS.slice(0,n).concat(COLS.slice(21))],rows.map(r=>rowOf(r).slice(0,n).concat(rowOf(r).slice(21)))).map(a=>a.map(q).join(",")).join("\n"))}
+saveFile(fname(getDC(ks[0]),ks[0]==="noa"?"Notice of Attention":"Disciplinary Action Tracker - "+{B:"Agency Review",C:"Major and Critical Review",D:"Status"}[tab],cov,".csv"),"\ufeff"+meta.concat([COLS.slice(0,n).concat(COLS.slice(21))],rows.map(r=>rowOf(r).slice(0,n).concat(rowOf(r).slice(21)))).map(a=>a.map(q).join(",")).join("\n"));}
 
 const delBtn=r=>isAdminHead()?`<button type="button" class="s bad" data-act="delone" data-id="${r.id}" title="Delete ${esc(r.ref)}">🗑️ Delete</button>`:"";
 const edBtns=(r,k)=>`<button type="button" class="s" data-act="edit" data-k="${k}" data-id="${r.id}">✏️ Edit</button>`+(r.log&&r.log.length?` <button type="button" class="s" data-act="edit" data-k="H" data-id="${r.id}">History (${r.log.length})</button>`:"")+(delBtn(r)?" "+delBtn(r):"");
@@ -982,13 +1007,14 @@ $("#ed").innerHTML=h;$("#ed").querySelectorAll("select[data-oth]").forEach(syncO
 let curDoc="",curT="",curR="";
 function openDoc(r,t){if(!r||!canAccessRecord(r)){toast("Access denied: record not in your account scope.");return}const L="fil-PH",now=new Date().toLocaleDateString(L,{dateStyle:"long"}),co=esc(r.agency);
 const fd=d=>d?new Date(d+"T00:00").toLocaleDateString(L,{dateStyle:"long"}):"";
+const fdDc=d=>d?new Date(d+"T00:00").toLocaleDateString("en-PH",{dateStyle:"long"}):"";
 const fmt=i=>i?new Date(i).toLocaleString(L,{dateStyle:"medium",timeStyle:"short"}):"";
 const CF={Minor:"Magaan",Major:"Mabigat",Critical:"Kritikal",Absenteeism:"Pagliban sa Trabaho (Absenteeism)"};
 const catLabel=c=>{if(CF[c])return CF[c];const v=findVC(c);return v?(v.tagalog||v.name):c;};
 const sg=(L,c4)=>`<div class="sgs${c4?" g4":""}">${L.map(l=>`<div><div class="rl">${l[0]}</div><div class="sl"></div><div>${l[1]}</div><div class="pt">Petsa/Oras: <span class="pl"></span></div></div>`).join("")}</div>`;
 const PRESET_TR=new Set([...NTH,...LEGACY_MIN,...MIN,...MAJ,...ABS]);
 const tr=s=>{const v=String(s||"");if(!v)return"";if(v==="Dismissal")return"Pagkatanggal sa trabaho (Dismissal)";if(v==="4th Offense - Dismissal")return"Ikaapat na paglabag - Pagkatanggal sa trabaho (Dismissal)";if(!PRESET_TR.has(v))return v;return v.replace("1st Offense","Unang Paglabag").replace("2nd Offense","Ikalawang Paglabag").replace("3rd Offense","Ikatlong Paglabag").replace("4th Offense","Ikaapat na Paglabag").replace("Written Reprimand","Nakasulat na Babala").replace("Verbal Counselling","Berbal na Pagpapayo").replace("with Counselling","na may Pagpapayo").replace("preventive suspension","preventive na suspensyon").replace(/(\d+) days suspension without pay/i,"suspensyon na $1 araw nang walang bayad").replace(/(\d+) days suspension/i,"suspensyon na $1 araw").replace("For Transfer","Para sa Paglilipat").replace(/\bDismissal\b/i,"Pagkatanggal sa trabaho (Dismissal)").replace(" and "," at ").replace("1st","Una").replace("2nd","Ikalawa").replace("3rd","Ikatlo").replace("4th","Ikaapat").replace("5th","Ikalima").toLowerCase().replace(/^./,c=>c.toUpperCase());};
-const dcx=DC[t]||{},ctl=`<table><tr><td><b>Document Code:</b> ${esc(dcx.code||"-")}</td><td><b>Rev. No.:</b> ${esc(dcx.rev||"-")}</td><td><b>Effective Date:</b> ${dcx.eff?fd(dcx.eff):"-"}</td></tr></table>`;
+const dcx=getDC(t),ctl=`<table><tr><td><b>Document Code:</b> ${esc(dcx.code||"-")}</td><td><b>Rev. No.:</b> ${esc(dcx.rev||"-")}</td><td><b>Effective Date:</b> ${dcx.eff?fdDc(dcx.eff):"-"}</td></tr></table>`;
 const head=(ti,sub)=>ctl+`<h3>${co}</h3><div class="sub">${ti}<br>${sub||""}</div>`;
 const who=`<p>Ang mga sumusunod na gawain/kapabayaan ay paglabag sa alituntunin ng kompanya at napagkasunduan ng nakatataas na bigyan ng karampatang aksyon bilang pagdidisiplina sa empleyadong sangkot:</p><table><tr><th>Empleyado</th><td>${esc(nm(r))}</td></tr><tr><th>Ahensya / departamento</th><td>${co} / ${esc(r.dept)}</td></tr><tr><th>Petsa at oras ng insidente</th><td>${fd(r.doi)}, ${esc(r.toi)}</td></tr>`;
 let h="";
@@ -1021,7 +1047,7 @@ else if(a==="doc")openDoc(D.find(r=>r.id===b.dataset.id),b.dataset.t);
 else if(a==="viewfile")viewAttachedFile(b.dataset.id);
 else if(a==="close")$("#docwrap").style.display="none";
 else if(a==="print"){try{window.print()}catch(x){toast("Print blocked - use Save as HTML")}}
-else if(a==="savedoc")saveFile(fname(DC[curT]||{},DOCS.find(d=>d[0]===curT)[1],ymd((D.find(x=>x.ref===curR)||{}).doi),".html"),'<!DOCTYPE html><meta charset="utf-8"><body style="font:14px/1.5 Times New Roman,serif;max-width:800px;margin:30px auto">'+curDoc+"<style>h3,.sub{text-align:center}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:6px;text-align:left;vertical-align:top}th{width:38%;background:#eee}.sig{display:flex;gap:30px;margin-top:36px}.sig div{flex:1;border-top:1px solid #000}p{margin:5px 0}.sgs{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px}.g4{grid-template-columns:repeat(2,1fr)}.sgs>div{padding:0 14px;text-align:center}.sgs .rl{font-weight:bold;margin-bottom:22px}.sgs .sl{border-top:1px solid #000}.sgs .pt{margin-top:5px;display:flex;align-items:flex-end;gap:6px;white-space:nowrap}.sgs .pl{flex:1;border-bottom:1px solid #000;height:12px}.pre{white-space:pre-wrap}</style>")});
+else if(a==="savedoc")saveFile(fname(getDC(curT),DOCS.find(d=>d[0]===curT)[1],ymd((D.find(x=>x.ref===curR)||{}).doi),".html"),'<!DOCTYPE html><meta charset="utf-8"><body style="font:14px/1.5 Times New Roman,serif;max-width:800px;margin:30px auto">'+curDoc+"<style>h3,.sub{text-align:center}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:6px;text-align:left;vertical-align:top}th{width:38%;background:#eee}.sig{display:flex;gap:30px;margin-top:36px}.sig div{flex:1;border-top:1px solid #000}p{margin:5px 0}.sgs{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px}.g4{grid-template-columns:repeat(2,1fr)}.sgs>div{padding:0 14px;text-align:center}.sgs .rl{font-weight:bold;margin-bottom:22px}.sgs .sl{border-top:1px solid #000}.sgs .pt{margin-top:5px;display:flex;align-items:flex-end;gap:6px;white-space:nowrap}.sgs .pl{flex:1;border-bottom:1px solid #000;height:12px}.pre{white-space:pre-wrap}</style>")});
 document.addEventListener("submit",e=>{const f=e.target;if(!f.dataset.f)return;e.preventDefault();const o=Object.fromEntries(new FormData(f)),now=new Date().toISOString();
 if(f.dataset.f==="LG"){doLogin(o);return}
 if(f.dataset.f==="PW"){doChangePw(e);return}
